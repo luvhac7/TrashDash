@@ -77,6 +77,69 @@ async function runTests() {
     assert(threw, "unknown folder throws");
   });
 
+  await test("buildGmailQuery combines guided filters and date bounds", async () => {
+    const query = buildGmailQuery("spam", 30, {
+      excludeStarred: true,
+      excludeImportant: true,
+      afterDate: "2024-01-01",
+      beforeDate: "2024-02-01",
+      sender: "alerts@example.com",
+      minSizeMb: "2",
+      maxSizeMb: "20",
+      hasAttachment: true,
+      readState: "unread",
+      automatedOnly: true
+    });
+    assertEqual(
+      query,
+      "in:spam -is:starred -is:important after:2024/01/01 before:2024/02/01 from:alerts@example.com larger:2M smaller:20M has:attachment is:unread {from:noreply from:no-reply from:donotreply from:do-not-reply from:notification from:notifications from:automated}",
+      "guided filters combine and date range replaces older-than"
+    );
+    assertEqual(
+      buildGmailQuery("trash", 14, { sender: "example.com" }),
+      "in:trash older_than:14d from:example.com",
+      "sender domain filter"
+    );
+  });
+
+  await test("buildCustomLabelQuery safely targets user labels", async () => {
+    assertEqual(
+      buildCustomLabelQuery("Project Alpha", 30),
+      'label:"Project Alpha" -in:spam -in:trash older_than:30d',
+      "custom label excludes spam and trash"
+    );
+    assertEqual(
+      buildCustomLabelQuery("Work/Receipts", 90, { hasAttachment: true }),
+      'label:"Work/Receipts" -in:spam -in:trash older_than:90d has:attachment',
+      "custom label supports nested names and filters"
+    );
+    let threw = false;
+    try {
+      validateCustomLabel('Work" OR in:trash');
+    } catch {
+      threw = true;
+    }
+    assert(threw, "custom labels reject query-injection quotes");
+  });
+
+  await test("validateSearchFilters rejects invalid ranges and query input", async () => {
+    for (const filters of [
+      { afterDate: "2024-02-30" },
+      { afterDate: "2024-02-01", beforeDate: "2024-02-01" },
+      { sender: "person@example.com OR in:trash" },
+      { minSizeMb: "20", maxSizeMb: "10" },
+      { minSizeMb: "0" }
+    ]) {
+      let threw = false;
+      try {
+        validateSearchFilters(filters);
+      } catch {
+        threw = true;
+      }
+      assert(threw, `invalid filters are rejected: ${JSON.stringify(filters)}`);
+    }
+  });
+
   await test("buildGmailSearchHash encodes query safely", async () => {
     assertEqual(
       buildGmailSearchHash("in:spam older_than:30d"),
@@ -141,15 +204,22 @@ async function runTests() {
     const updated = await saveSettings({
       daysOld: 0,
       folders: ["spam", "invalid", "social"],
+      customLabels: ["Client Projects", "client projects", "bad\nlabel"],
+      filters: { sender: "example.com", hasAttachment: true, readState: "unread" },
       nonTrashAction: "delete",
       dryRun: true
     });
     assertEqual(updated.daysOld, 1, "clamped daysOld");
     assertEqual(updated.nonTrashAction, "delete", "updated nonTrashAction");
     assertEqual(updated.dryRun, true, "updated dryRun");
+    assertDeepEqual(updated.customLabels, ["Client Projects"], "custom labels deduplicated and sanitized");
+    assertEqual(updated.filters.sender, "example.com", "sender filter saved");
+    assertEqual(updated.filters.hasAttachment, true, "attachment filter saved");
+    assertEqual(updated.filters.readState, "unread", "read status saved");
 
     const reloaded = await getSettings();
     assertDeepEqual(reloaded.folders, ["spam", "social"], "invalid folder filtered out");
+    assertDeepEqual(reloaded.customLabels, ["Client Projects"], "custom labels reloaded");
   });
 
   await test("appendHistory caps history at MAX_HISTORY_ITEMS", async () => {

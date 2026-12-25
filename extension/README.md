@@ -10,18 +10,21 @@ A simple, privacy-first Manifest V3 Chrome extension that previews and cleans up
 4. Open [Gmail](https://mail.google.com/) in a Chrome tab (already signed in).
 5. Click the **TrashDash** toolbar icon.
 6. Choose your folders (defaults to **Spam** and **Trash**) and age filter (defaults to **30 days**).
-7. Click **Scan open Gmail tab** to preview matching conversation counts.
-8. Click **Clean up** (or **Simulate cleanup** with Dry-run enabled) and confirm.
+7. Optionally add an existing custom Gmail label and open **Advanced search filters** to refine the search.
+8. Click **Scan open Gmail tab** to preview matching conversation counts.
+9. Click **Clean up** (or **Simulate cleanup** with Dry-run enabled) and confirm.
 
 ## Features
 
 - **Zero setup:** Load unpacked and use immediately — no API keys, OAuth tokens, or Cloud Console setup.
 - **Preview before cleanup:** Navigates to Gmail's search view for each selected folder (`in:spam older_than:30d`, `in:trash older_than:30d`, etc.) and reads only the result count before asking to delete.
+- **Custom labels and guided filters:** Search custom labels, date bounds, sender addresses/domains, message size, attachment presence, read status, starred/important exclusions, and likely automated senders using Gmail search operators.
+- **Validated query inputs:** Filter values are validated before scanning; date bounds replace the age threshold, and custom-label searches exclude Spam and Trash.
 - **One-click "Open" shortcut:** Jump directly to any folder's search results in Gmail to review or clean manually.
 - **Optional inbox categories:** Clean `Promotions`, `Social`, or `Updates` with a safe default action of **Move to Trash**.
 - **Explicit confirmation:** Shows an in-UI confirmation dialog before deleting, clearly stating when permanent deletion cannot be undone.
 - **Dry-run mode & local history:** Simulate runs without deleting and view/export your last 50 runs locally.
-- **Privacy by design:** Never reads or stores message subjects, senders, snippets, bodies, or attachments.
+- **Privacy by design:** Never reads message contents or sender data from messages. User-entered filter preferences are stored locally and used in Gmail's normal search interface.
 
 ## Permissions (minimum required)
 
@@ -32,7 +35,7 @@ A simple, privacy-first Manifest V3 Chrome extension that previews and cleans up
 | `storage` | Save folder/age preferences and local cleanup history. |
 | `https://mail.google.com/*` | Find and operate inside your open Gmail tab only. |
 
-No data leaves your browser and no external servers are called.
+TrashDash does not call an external API or backend. Gmail search queries are processed by Gmail in the tab the user already opened.
 
 ## Limitations to know
 
