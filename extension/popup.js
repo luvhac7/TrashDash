@@ -2,7 +2,9 @@ import {
   DEFAULT_SETTINGS,
   FOLDERS,
   GMAIL_ORIGIN,
+  MAX_CUSTOM_LABELS,
   appendHistory,
+  buildCustomLabelQuery,
   buildGmailQuery,
   buildGmailSearchHash,
   clampDays,
@@ -12,7 +14,9 @@ import {
   getHistory,
   getSettings,
   parseGmailAccountLabel,
-  saveSettings
+  saveSettings,
+  validateCustomLabel,
+  validateSearchFilters
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -28,6 +32,20 @@ const elements = {
     history: document.querySelector("#panel-history")
   },
   folderList: document.querySelector("#folder-list"),
+  customLabelInput: document.querySelector("#custom-label-input"),
+  addCustomLabel: document.querySelector("#add-custom-label"),
+  customLabelList: document.querySelector("#custom-label-list"),
+  advancedFilters: document.querySelector("#advanced-filters"),
+  excludeStarred: document.querySelector("#exclude-starred-toggle"),
+  excludeImportant: document.querySelector("#exclude-important-toggle"),
+  afterDate: document.querySelector("#after-date-input"),
+  beforeDate: document.querySelector("#before-date-input"),
+  senderFilter: document.querySelector("#sender-filter-input"),
+  minSize: document.querySelector("#min-size-input"),
+  maxSize: document.querySelector("#max-size-input"),
+  hasAttachment: document.querySelector("#has-attachment-toggle"),
+  readState: document.querySelector("#read-state-select"),
+  automatedOnly: document.querySelector("#automated-only-toggle"),
   selectDefaultFolders: document.querySelector("#select-default-folders"),
   ageSelect: document.querySelector("#age-select"),
   customAgeWrap: document.querySelector("#custom-age-wrap"),
@@ -79,10 +97,20 @@ function setBusy(isBusy) {
   elements.confirmCleanup.disabled = isBusy;
   elements.cancelConfirm.disabled = isBusy;
   elements.selectDefaultFolders.disabled = isBusy;
-  elements.ageSelect.disabled = isBusy;
-  elements.customAgeInput.disabled = isBusy;
+  updateAgeFilterAvailability();
   elements.nonTrashAction.disabled = isBusy;
   elements.dryRunToggle.disabled = isBusy;
+  elements.customLabelInput.disabled = isBusy;
+  elements.addCustomLabel.disabled = isBusy;
+  for (const control of elements.advancedFilters.querySelectorAll("input, select")) {
+    control.disabled = isBusy;
+  }
+  for (const control of elements.folderList.querySelectorAll("input, button")) {
+    control.disabled = isBusy;
+  }
+  for (const control of elements.customLabelList.querySelectorAll("input, button")) {
+    control.disabled = isBusy;
+  }
 }
 
 async function findGmailTab() {
@@ -159,6 +187,9 @@ function switchTab(target) {
 }
 
 function hasNonTrashFolderSelected() {
+  if (settings.customLabels.length > 0) {
+    return true;
+  }
   return settings.folders.some((id) => {
     const folder = FOLDERS.find((item) => item.id === id);
     return folder && !folder.permanentOnly;
@@ -204,7 +235,106 @@ function renderFolders() {
     label.append(left, tag);
     elements.folderList.append(label);
   }
+  renderCustomLabels();
   elements.nonTrashActionRow.hidden = !hasNonTrashFolderSelected();
+}
+
+function renderCustomLabels() {
+  elements.customLabelList.textContent = "";
+  if (settings.customLabels.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "custom-label-empty";
+    empty.textContent = "No custom labels added.";
+    elements.customLabelList.append(empty);
+    return;
+  }
+
+  for (const labelName of settings.customLabels) {
+    const row = document.createElement("div");
+    row.className = "folder-item";
+
+    const left = document.createElement("div");
+    left.className = "folder-left";
+    const textWrap = document.createElement("div");
+    const name = document.createElement("span");
+    name.className = "folder-name";
+    name.textContent = labelName;
+    const description = document.createElement("span");
+    description.className = "folder-desc";
+    description.textContent = settings.nonTrashAction === "delete"
+      ? "Custom Gmail label · delete permanently"
+      : "Custom Gmail label · move to Trash";
+    textWrap.append(name, description);
+    left.append(textWrap);
+
+    const tag = document.createElement("span");
+    tag.className = "folder-tag";
+    tag.textContent = settings.nonTrashAction === "delete" ? "Delete" : "Trash";
+
+    const remove = document.createElement("button");
+    remove.className = "link-btn custom-label-remove";
+    remove.type = "button";
+    remove.textContent = "Remove";
+    remove.setAttribute("aria-label", `Remove custom label ${labelName}`);
+    remove.addEventListener("click", () => void removeCustomLabel(labelName));
+
+    row.append(left, tag, remove);
+    elements.customLabelList.append(row);
+  }
+}
+
+async function addCustomLabel() {
+  try {
+    const label = validateCustomLabel(elements.customLabelInput.value);
+    if (settings.customLabels.some((existing) => existing.toLocaleLowerCase() === label.toLocaleLowerCase())) {
+      throw new Error("That Gmail label is already a scan target.");
+    }
+    if (settings.customLabels.length >= MAX_CUSTOM_LABELS) {
+      throw new Error(`TrashDash supports up to ${MAX_CUSTOM_LABELS} custom labels at a time.`);
+    }
+    settings = await saveSettings({ customLabels: [...settings.customLabels, label] });
+    elements.customLabelInput.value = "";
+    invalidateScan();
+    renderFolders();
+    setStatus(`Added "${label}" as a scan target.`, "success");
+  } catch (error) {
+    setStatus(error.message, "error");
+  }
+}
+
+async function removeCustomLabel(label) {
+  settings = await saveSettings({
+    customLabels: settings.customLabels.filter((item) => item !== label)
+  });
+  invalidateScan();
+  renderFolders();
+}
+
+function readSearchFiltersFromForm() {
+  return validateSearchFilters({
+    excludeStarred: elements.excludeStarred.checked,
+    excludeImportant: elements.excludeImportant.checked,
+    afterDate: elements.afterDate.value,
+    beforeDate: elements.beforeDate.value,
+    sender: elements.senderFilter.value,
+    minSizeMb: elements.minSize.value,
+    maxSizeMb: elements.maxSize.value,
+    hasAttachment: elements.hasAttachment.checked,
+    readState: elements.readState.value,
+    automatedOnly: elements.automatedOnly.checked
+  });
+}
+
+async function onSearchFiltersChange() {
+  try {
+    const filters = readSearchFiltersFromForm();
+    settings = await saveSettings({ filters });
+    updateAgeFilterAvailability();
+    invalidateScan();
+    setStatus("");
+  } catch (error) {
+    setStatus(error.message, "error");
+  }
 }
 
 function syncFormFromSettings() {
@@ -220,7 +350,24 @@ function syncFormFromSettings() {
   }
   elements.nonTrashAction.value = settings.nonTrashAction;
   elements.dryRunToggle.checked = settings.dryRun;
+  elements.excludeStarred.checked = settings.filters.excludeStarred;
+  elements.excludeImportant.checked = settings.filters.excludeImportant;
+  elements.afterDate.value = settings.filters.afterDate;
+  elements.beforeDate.value = settings.filters.beforeDate;
+  elements.senderFilter.value = settings.filters.sender;
+  elements.minSize.value = settings.filters.minSizeMb;
+  elements.maxSize.value = settings.filters.maxSizeMb;
+  elements.hasAttachment.checked = settings.filters.hasAttachment;
+  elements.readState.value = settings.filters.readState;
+  elements.automatedOnly.checked = settings.filters.automatedOnly;
+  updateAgeFilterAvailability();
   updateActionButtonLabel();
+}
+
+function updateAgeFilterAvailability() {
+  const dateRangeActive = Boolean(settings.filters.afterDate || settings.filters.beforeDate);
+  elements.ageSelect.disabled = busy || dateRangeActive;
+  elements.customAgeInput.disabled = busy || dateRangeActive;
 }
 
 function invalidateScan() {
@@ -259,8 +406,22 @@ function updateActionButtonLabel() {
   }
 }
 
+function getAgeSummary(filters, daysOld) {
+  if (filters.afterDate || filters.beforeDate) {
+    const dates = [];
+    if (filters.afterDate) {
+      dates.push(`After ${filters.afterDate}`);
+    }
+    if (filters.beforeDate) {
+      dates.push(`Before ${filters.beforeDate}`);
+    }
+    return dates.join(" · ");
+  }
+  return `> ${daysOld} days`;
+}
+
 function renderScanResults(scan) {
-  elements.resultsAgePill.textContent = `> ${scan.daysOld} days`;
+  elements.resultsAgePill.textContent = scan.ageSummary;
   elements.breakdownList.textContent = "";
 
   const maxCount = Math.max(1, ...scan.items.map((item) => item.count));
@@ -314,12 +475,20 @@ async function handleScan() {
   if (busy) {
     return;
   }
+  let searchFilters;
+  try {
+    searchFilters = readSearchFiltersFromForm();
+    settings = await saveSettings({ filters: searchFilters });
+  } catch (error) {
+    setStatus(error.message, "error");
+    return;
+  }
   await refreshGmailTabState();
   if (!activeGmailTab) {
     setStatus("Open Gmail in Chrome first, then click Scan.", "error");
     return;
   }
-  if (settings.folders.length === 0) {
+  if (settings.folders.length === 0 && settings.customLabels.length === 0) {
     setStatus("Select at least one folder to scan.", "error");
     return;
   }
@@ -331,17 +500,30 @@ async function handleScan() {
 
   try {
     const enabledFolders = settings.folders
-      .map((id) => FOLDERS.find((f) => f.id === id))
-      .filter(Boolean);
+      .map((id) => FOLDERS.find((folder) => folder.id === id))
+      .filter(Boolean)
+      .map((folder) => ({
+        id: folder.id,
+        label: folder.label,
+        query: buildGmailQuery(folder.id, settings.daysOld, searchFilters),
+        permanent: folder.permanentOnly || settings.nonTrashAction === "delete"
+      }));
+    const enabledCustomLabels = settings.customLabels.map((label) => ({
+      id: `custom:${label}`,
+      label,
+      query: buildCustomLabelQuery(label, settings.daysOld, searchFilters),
+      permanent: settings.nonTrashAction === "delete"
+    }));
+    const scanTargets = [...enabledFolders, ...enabledCustomLabels];
 
     const items = [];
     let totalCount = 0;
     let approximate = false;
 
-    for (let i = 0; i < enabledFolders.length; i += 1) {
-      const folder = enabledFolders[i];
-      const query = buildGmailQuery(folder.id, settings.daysOld);
-      setProgress(true, 0.1 + (i / enabledFolders.length) * 0.85, `Scanning ${folder.label}…`);
+    for (let i = 0; i < scanTargets.length; i += 1) {
+      const folder = scanTargets[i];
+      const { query } = folder;
+      setProgress(true, 0.1 + (i / scanTargets.length) * 0.85, `Scanning ${folder.label}…`);
 
       const response = await sendToGmailTab(activeGmailTab.id, {
         type: "SCAN_QUERY",
@@ -361,7 +543,7 @@ async function handleScan() {
         id: folder.id,
         label: folder.label,
         query,
-        permanent: folder.permanentOnly || settings.nonTrashAction === "delete",
+        permanent: folder.permanent,
         count: result.count,
         approximate: Boolean(result.approximate),
         display: result.display
@@ -370,6 +552,7 @@ async function handleScan() {
 
     lastScan = {
       daysOld: settings.daysOld,
+      ageSummary: getAgeSummary(searchFilters, settings.daysOld),
       items,
       totalCount,
       approximate,
@@ -381,7 +564,7 @@ async function handleScan() {
     renderScanResults(lastScan);
 
     if (totalCount === 0) {
-      setStatus("No matching old conversations found in the selected folders.", "success");
+      setStatus("No conversations match the selected Gmail search filters.", "success");
     } else if (settings.dryRun) {
       setStatus("Dry-run enabled. Review preview or run simulation.", "");
     } else {
@@ -446,6 +629,7 @@ async function executeCleanup() {
       mode: "dry-run",
       status: "success",
       daysOld: currentScan.daysOld,
+      ageSummary: currentScan.ageSummary,
       folders: targets.map((t) => t.label),
       deletedCount: targets.filter((t) => t.permanent).reduce((s, t) => s + t.count, 0),
       trashedCount: targets.filter((t) => !t.permanent).reduce((s, t) => s + t.count, 0),
@@ -505,6 +689,7 @@ async function executeCleanup() {
       mode: "direct",
       status: "success",
       daysOld: currentScan.daysOld,
+      ageSummary: currentScan.ageSummary,
       folders: targets.map((t) => t.label),
       deletedCount: deletedTotal,
       trashedCount: trashedTotal,
@@ -530,6 +715,7 @@ async function executeCleanup() {
       mode: "direct",
       status: "error",
       daysOld: currentScan.daysOld,
+      ageSummary: currentScan.ageSummary,
       folders: targets.map((t) => t.label),
       deletedCount: deletedTotal,
       trashedCount: trashedTotal,
@@ -597,7 +783,7 @@ async function renderHistory() {
     const folders = Array.isArray(entry.folders) && entry.folders.length
       ? entry.folders.join(", ")
       : "No matching folders";
-    meta.textContent = `${folders} · > ${entry.daysOld || 30} days`;
+    meta.textContent = `${folders} · ${entry.ageSummary || `> ${entry.daysOld || 30} days`}`;
 
     card.append(top, detail, meta);
     elements.historyList.append(card);
@@ -622,10 +808,25 @@ async function init() {
   });
 
   elements.selectDefaultFolders.addEventListener("click", async () => {
-    settings = await saveSettings({ folders: [...DEFAULT_SETTINGS.folders] });
+    settings = await saveSettings({
+      folders: [...DEFAULT_SETTINGS.folders],
+      customLabels: []
+    });
     invalidateScan();
     renderFolders();
   });
+
+  elements.addCustomLabel.addEventListener("click", () => void addCustomLabel());
+  elements.customLabelInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void addCustomLabel();
+    }
+  });
+
+  for (const control of elements.advancedFilters.querySelectorAll("input, select")) {
+    control.addEventListener("change", () => void onSearchFiltersChange());
+  }
 
   elements.ageSelect.addEventListener("change", async () => {
     if (elements.ageSelect.value === "custom") {

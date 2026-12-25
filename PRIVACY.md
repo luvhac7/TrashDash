@@ -6,14 +6,16 @@ TrashDash is designed with privacy as a core requirement.
 
 ## Data Collection & Usage
 
-- **We do NOT collect, transmit, sell, or share any personal data.**
-- **No external servers or analytics:** The extension operates 100% locally inside your Chrome browser.
-- **No message content access:** The extension never reads, stores, or displays email subjects, sender addresses, snippets, message bodies, or attachments. It only interacts with Gmail's search filter queries (e.g. `in:spam older_than:30d`) and conversation count indicators (e.g. `1–50 of 243`).
+- **No TrashDash backend or analytics:** The extension does not send data to a TrashDash server or third-party analytics service.
+- **Gmail search stays in Gmail:** User-selected search criteria are applied through the Gmail tab the user opened; Gmail processes those searches as part of normal use.
+- **No message content access:** The extension does not read message subjects, sender data from messages, snippets, bodies, or attachments. It reads Gmail's result-count indicators and toolbar controls.
+- **User-entered filters:** Sender addresses/domains and other search criteria entered by the user are saved locally as preferences and used to build Gmail searches. The extension does not discover sender addresses from messages.
 
 ## Local Browser Storage
 
 The extension uses `chrome.storage.local` solely on your device to store:
 - Selected folder checkboxes and age filter preferences.
+- Custom label targets and user-entered search filter preferences.
 - Dry-run toggle preference.
 - Local cleanup activity history (timestamp, folder labels, and aggregate counts — capped at the last 50 runs).
 
