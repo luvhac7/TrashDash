@@ -1,0 +1,27 @@
+# macOS / OS files
+.DS_Store
+Thumbs.db
+
+# Build & release artifacts
+dist/
+*.zip
+*.crx
+*.pem
+
+# Python / Node caches
+__pycache__/
+*.py[cod]
+node_modules/
+
+# Environment & local secrets
+.env
+.env.*
+client_secret*.json
+credentials.json
+
+# Editor folders
+.vscode/
+.idea/
+
+# Local unbundled scripts
+main'.sh
