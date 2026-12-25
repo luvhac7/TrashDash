@@ -341,7 +341,9 @@ h2 {
 }
 
 select,
-input[type="number"] {
+input[type="number"],
+input[type="text"],
+input[type="date"] {
   height: 30px;
   padding: 0 8px;
   border: 1px solid var(--border);
@@ -362,6 +364,86 @@ input[type="number"] {
 
 .custom-age input {
   width: 62px;
+}
+
+.custom-label-section {
+  margin-top: 10px;
+}
+
+.field-label,
+.filter-field label {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.custom-label-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.custom-label-controls input {
+  flex: 1;
+  min-width: 0;
+}
+
+.custom-label-controls .link-btn {
+  flex-shrink: 0;
+}
+
+.custom-label-list {
+  margin-top: 6px;
+}
+
+.custom-label-empty,
+.field-help {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.custom-label-remove {
+  flex-shrink: 0;
+}
+
+.advanced-filters {
+  margin: 8px 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.advanced-filters summary {
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filter-controls {
+  padding-top: 7px;
+}
+
+.filter-field {
+  margin: 7px 0;
+}
+
+.filter-field input,
+.filter-field select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.filter-size-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.filter-size-row input {
+  min-width: 0;
 }
 
 .toggle-row {

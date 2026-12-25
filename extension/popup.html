@@ -36,9 +36,18 @@
           <div class="card">
             <div class="card-header">
               <h2>Folders to clean</h2>
-              <button id="select-default-folders" class="link-btn" type="button">Reset</button>
+              <button id="select-default-folders" class="link-btn" type="button">Reset targets</button>
             </div>
             <div id="folder-list" class="folder-list"></div>
+            <div class="custom-label-section">
+              <label class="field-label" for="custom-label-input">Custom Gmail labels</label>
+              <div class="custom-label-controls">
+                <input id="custom-label-input" type="text" maxlength="225" placeholder="Enter an existing label">
+                <button id="add-custom-label" class="link-btn" type="button">Add</button>
+              </div>
+              <p class="field-help">Enter an existing label's exact name. Spam and Trash are excluded; labels may overlap, so totals sum per-target counts.</p>
+              <div id="custom-label-list" class="folder-list"></div>
+            </div>
           </div>
 
           <div class="card">
@@ -63,12 +72,68 @@
             </div>
 
             <div id="non-trash-action-row" class="field-row" hidden>
-              <label for="non-trash-action">Category action</label>
+              <label for="non-trash-action">Category/custom-label action</label>
               <select id="non-trash-action">
                 <option value="trash">Move to Trash (safe)</option>
                 <option value="delete">Delete permanently</option>
               </select>
             </div>
+
+            <details id="advanced-filters" class="advanced-filters">
+              <summary>Build your Gmail search</summary>
+              <div class="filter-controls">
+                <p class="field-help">Choose filters to refine the selected folders before scanning.</p>
+                <label class="toggle-row">
+                  <span>Exclude starred conversations</span>
+                  <input id="exclude-starred-toggle" type="checkbox">
+                </label>
+                <label class="toggle-row">
+                  <span>Exclude important conversations</span>
+                  <input id="exclude-important-toggle" type="checkbox">
+                </label>
+                <div class="filter-field">
+                  <label for="after-date-input">After date</label>
+                  <input id="after-date-input" type="date">
+                </div>
+                <div class="filter-field">
+                  <label for="before-date-input">Before date</label>
+                  <input id="before-date-input" type="date">
+                </div>
+                <div class="filter-field">
+                  <label for="sender-filter-input">From email or domain</label>
+                  <input id="sender-filter-input" type="text" maxlength="254" placeholder="person@example.com or example.com" autocomplete="off">
+                </div>
+                <div class="filter-size-row">
+                  <div class="filter-field">
+                    <label for="min-size-input">Larger than (MB)</label>
+                    <input id="min-size-input" type="number" min="1" max="10240" step="1" inputmode="numeric">
+                  </div>
+                  <div class="filter-field">
+                    <label for="max-size-input">Smaller than (MB)</label>
+                    <input id="max-size-input" type="number" min="1" max="10240" step="1" inputmode="numeric">
+                  </div>
+                </div>
+                <label class="toggle-row">
+                  <span>Has attachment</span>
+                  <input id="has-attachment-toggle" type="checkbox">
+                </label>
+                <div class="filter-field">
+                  <label for="read-state-select">Read status</label>
+                  <select id="read-state-select">
+                    <option value="any">Any</option>
+                    <option value="read">Read</option>
+                    <option value="unread">Unread</option>
+                  </select>
+                </div>
+                <label class="toggle-row">
+                  <span>Likely automated / no-reply senders</span>
+                  <input id="automated-only-toggle" type="checkbox">
+                </label>
+                <p class="field-help">
+                  Filters combine with the selected folder. Date filters replace “Older than”. Automated matching checks common sender terms such as noreply, no-reply, notifications, and automated.
+                </p>
+              </div>
+            </details>
 
             <label class="toggle-row">
               <span>Dry-run simulation <small>(no deletions)</small></span>

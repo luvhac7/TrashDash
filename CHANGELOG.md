@@ -2,6 +2,16 @@
 
 All notable changes to **TrashDash** are documented here.
 
+## [2.1.0] - 2026-12-26
+
+### Added
+- Custom Gmail labels as scan targets and a guided search-filter interface.
+- Filters for starred/important exclusions, date bounds, sender/domain, message size, attachment presence, read status, and common automated sender terms.
+- Local persistence and validation for filter settings, plus date-range summaries in scan results and history.
+
+### Privacy
+- Search terms remain local to extension settings and are applied through Gmail's existing search interface; no message content is read.
+
 ## [2.0.0] - 2026-12-26
 
 ### Added
