@@ -2,6 +2,19 @@
 
 All notable changes to **TrashDash** are documented here.
 
+## [2.2.0] - 2026-12-26
+
+### Added
+- Per-target actions for Move to Trash, permanent deletion, archive, mark-as-read, and moving conversations to an existing Gmail label.
+- A conversation limit shared across each cleanup run, with visible per-target age overrides and up to 10 saved age presets.
+- Optional calendar-invitation exclusion and Primary/Forums scan targets.
+- Per-run opt-in for permanent deletion, alongside preview and explicit confirmation.
+
+### Privacy & safety
+- Gmail automation selects visible conversation rows only, honors the configured run cap, and does not use Gmail's select-all-matching control.
+- Label moves require an exact existing destination in Gmail's Move to menu; unsupported UI states stop without continuing.
+- Added local validation tests for action queries and persisted target settings.
+
 ## [2.1.0] - 2026-12-26
 
 ### Added

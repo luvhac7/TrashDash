@@ -71,12 +71,28 @@
               </div>
             </div>
 
+            <div class="field-row">
+              <label for="max-per-run-input">Max conversations per run</label>
+              <input id="max-per-run-input" type="number" min="1" max="10000" step="1" value="500">
+            </div>
+            <div class="age-preset-row">
+              <label class="field-label" for="age-preset-name-input">Save current age as preset</label>
+              <div class="custom-label-controls">
+                <input id="age-preset-name-input" type="text" maxlength="24" placeholder="Preset name">
+                <button id="save-age-preset" class="link-btn" type="button">Save</button>
+              </div>
+            </div>
+
             <div id="non-trash-action-row" class="field-row" hidden>
-              <label for="non-trash-action">Category/custom-label action</label>
+              <label for="non-trash-action">Default category/custom-label action</label>
               <select id="non-trash-action">
                 <option value="trash">Move to Trash (safe)</option>
                 <option value="delete">Delete permanently</option>
               </select>
+            </div>
+            <div id="destination-label-row" class="filter-field" hidden>
+              <label for="destination-label-input">Move matching mail to</label>
+              <input id="destination-label-input" type="text" maxlength="225" placeholder="Existing Gmail label">
             </div>
 
             <details id="advanced-filters" class="advanced-filters">
@@ -129,6 +145,10 @@
                   <span>Likely automated / no-reply senders</span>
                   <input id="automated-only-toggle" type="checkbox">
                 </label>
+                <label class="toggle-row">
+                  <span>Exclude calendar invitations</span>
+                  <input id="exclude-calendar-toggle" type="checkbox">
+                </label>
                 <p class="field-help">
                   Filters combine with the selected folder. Date filters replace “Older than”. Automated matching checks common sender terms such as noreply, no-reply, notifications, and automated.
                 </p>
@@ -163,6 +183,7 @@
               </div>
               <span id="approx-note" class="pill" hidden>Estimated</span>
             </div>
+            <p id="run-limit-note" class="helper-text"></p>
             <button id="action-button" class="btn-danger" type="button" hidden>
               Clean up messages
             </button>
@@ -172,6 +193,10 @@
             <h2>Confirm cleanup</h2>
             <p id="confirm-summary"></p>
             <p id="confirm-warning" class="confirm-warning">Permanent deletions bypass Trash and cannot be undone.</p>
+            <label id="permanent-optin-row" class="toggle-row" hidden>
+              <span>Allow permanent deletion for this run</span>
+              <input id="permanent-optin" type="checkbox">
+            </label>
             <div class="button-row">
               <button id="cancel-confirm" class="btn-secondary" type="button">Cancel</button>
               <button id="confirm-cleanup" class="btn-danger" type="button">Confirm</button>

@@ -100,6 +100,11 @@ async function runTests() {
       "in:trash older_than:14d from:example.com",
       "sender domain filter"
     );
+    assertEqual(
+      buildGmailQuery("primary", 30, { excludeCalendarInvites: true }),
+      "category:primary -in:spam -in:trash older_than:30d -has:calendar",
+      "calendar invitations excluded"
+    );
   });
 
   await test("buildCustomLabelQuery safely targets user labels", async () => {
@@ -120,6 +125,31 @@ async function runTests() {
       threw = true;
     }
     assert(threw, "custom labels reject query-injection quotes");
+  });
+
+  await test("buildTargetActionQuery adds safe action-specific Gmail terms", async () => {
+    assertEqual(
+      buildTargetActionQuery("category:promotions older_than:30d", "archive"),
+      "category:promotions older_than:30d in:inbox",
+      "archive only searches inbox conversations"
+    );
+    assertEqual(
+      buildTargetActionQuery("in:inbox is:unread", "mark-read"),
+      "in:inbox is:unread",
+      "mark-read does not duplicate unread filter"
+    );
+    assertEqual(
+      buildTargetActionQuery("label:\"Old\"", "label", "Processed"),
+      'label:"Old" -label:"Processed"',
+      "move-to-label excludes already-moved conversations"
+    );
+    let threw = false;
+    try {
+      buildTargetActionQuery("in:inbox", "label", 'x" OR in:trash');
+    } catch {
+      threw = true;
+    }
+    assert(threw, "invalid destination labels are rejected");
   });
 
   await test("validateSearchFilters rejects invalid ranges and query input", async () => {
@@ -220,6 +250,49 @@ async function runTests() {
     const reloaded = await getSettings();
     assertDeepEqual(reloaded.folders, ["spam", "social"], "invalid folder filtered out");
     assertDeepEqual(reloaded.customLabels, ["Client Projects"], "custom labels reloaded");
+  });
+
+  await test("getSettings and saveSettings normalize per-target controls", async () => {
+    const updated = await saveSettings({
+      folders: ["spam", "trash", "primary", "forums"],
+      customLabels: ["Projects"],
+      folderActions: {
+        spam: "archive",
+        trash: "mark-read",
+        primary: "mark-read",
+        forums: "label"
+      },
+      customLabelActions: { Projects: "label" },
+      targetAgeDays: { primary: 90, "custom:Projects": 4000, invalid: 45 },
+      agePresets: [
+        { name: "Quarterly", days: 90 },
+        { name: "quarterly", days: 120 },
+        { name: "Too many characters in this name", days: 30 },
+        { name: "Old mail", days: 4000 }
+      ],
+      maxPerRun: 20000,
+      destinationLabel: "Processed"
+    });
+
+    assertEqual(updated.folderActions.spam, "delete", "spam action constrained to supported choices");
+    assertEqual(updated.folderActions.trash, "delete", "trash remains permanent-delete only");
+    assertEqual(updated.folderActions.primary, "mark-read", "folder action saved");
+    assertEqual(updated.folderActions.forums, "label", "move-to-label action saved");
+    assertEqual(updated.customLabelActions.Projects, "label", "custom-label action saved");
+    assertDeepEqual(
+      updated.targetAgeDays,
+      { primary: 90, "custom:Projects": 3650 },
+      "only supported target ages are retained and clamped"
+    );
+    assertDeepEqual(
+      updated.agePresets,
+      [{ name: "Quarterly", days: 90 }, { name: "Old mail", days: 3650 }],
+      "age presets are deduplicated, length-limited, and clamped"
+    );
+    assertEqual(updated.maxPerRun, 10000, "run limit is capped");
+    assertEqual(updated.destinationLabel, "Processed", "destination label saved");
+    const clearedAgeOverride = await saveSettings({ targetAgeDays: { primary: 90 } });
+    assertDeepEqual(clearedAgeOverride.targetAgeDays, { primary: 90 }, "removed target overrides stay removed");
   });
 
   await test("appendHistory caps history at MAX_HISTORY_ITEMS", async () => {
