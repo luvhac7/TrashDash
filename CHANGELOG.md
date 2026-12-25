@@ -2,6 +2,17 @@
 
 All notable changes to **TrashDash** are documented here.
 
+## [2.3.0] - 2026-12-26
+
+### Added
+- Reusable named cleanup profiles and saved Gmail search favorites.
+- Selection among open Gmail accounts, with the account shown in cleanup confirmation.
+- New-tab opening and clipboard copying for generated Gmail search queries.
+- First-run walkthrough, documented keyboard shortcuts, per-target local schedule reminders, and a clear-all target control.
+
+### Privacy
+- Search favorites, profiles, account index, and reminder timestamps stay in local extension storage; reminders run only when the popup is opened.
+
 ## [2.2.0] - 2026-12-26
 
 ### Added

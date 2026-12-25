@@ -60,6 +60,30 @@ async function runTests() {
     assertEqual(clampDays(99999), 3650, "max clamped");
   });
 
+  await test("profiles and Gmail search favorites are saved locally and normalized", async () => {
+    const updated = await saveSettings({
+      gmailAccount: "2",
+      customSearchQuery: "from:news@example.com older_than:90d",
+      profiles: [
+        { name: "Work", settings: { folders: ["primary"], daysOld: 90, maxPerRun: 200 } },
+        { name: "work", settings: { folders: ["spam"] } }
+      ],
+      queryFavorites: [
+        { name: "Newsletters", query: "from:news@example.com older_than:90d" },
+        { name: "newsletters", query: "in:trash" },
+        { name: "Bad query", query: "bad\nquery" }
+      ]
+    });
+
+    assertEqual(updated.gmailAccount, "2", "Gmail account index saved");
+    assertEqual(updated.profiles.length, 1, "duplicate profile names filtered");
+    assertDeepEqual(updated.profiles[0].settings.folders, ["primary"], "profile settings normalized");
+    assertEqual(updated.profiles[0].settings.daysOld, 90, "profile age saved");
+    assertEqual(updated.queryFavorites.length, 1, "duplicate and invalid favorites filtered");
+    assertEqual(updated.queryFavorites[0].query, "from:news@example.com older_than:90d", "query saved");
+    assertEqual(validateCustomSearchQuery("  from:news@example.com   older_than:90d "), "from:news@example.com older_than:90d", "query normalized");
+  });
+
   await test("buildGmailQuery builds expected search queries", async () => {
     assertEqual(buildGmailQuery("spam", 30), "in:spam older_than:30d", "spam 30d");
     assertEqual(buildGmailQuery("trash", 14), "in:trash older_than:14d", "trash 14d");
@@ -190,6 +214,8 @@ async function runTests() {
       "account 2 label"
     );
     assertEqual(parseGmailAccountLabel("https://example.com"), "", "non-gmail empty");
+    assertEqual(getGmailAccountIndex("https://mail.google.com/mail/u/3/#inbox"), "3", "account index");
+    assertEqual(parseGmailAccountLabel("https://mail.google.com/mail/#inbox"), "Gmail tab connected", "URL without index");
     assertEqual(
       getGmailBaseUrl("https://mail.google.com/mail/u/1/#trash"),
       "https://mail.google.com/mail/u/1/",
@@ -264,6 +290,8 @@ async function runTests() {
       },
       customLabelActions: { Projects: "label" },
       targetAgeDays: { primary: 90, "custom:Projects": 4000, invalid: 45 },
+      reminderDays: { primary: 30, spam: 7, trash: 12, invalid: 90 },
+      lastCleanedAt: { primary: "2026-01-01T00:00:00.000Z", invalid: "not a date" },
       agePresets: [
         { name: "Quarterly", days: 90 },
         { name: "quarterly", days: 120 },
@@ -283,6 +311,12 @@ async function runTests() {
       updated.targetAgeDays,
       { primary: 90, "custom:Projects": 3650 },
       "only supported target ages are retained and clamped"
+    );
+    assertDeepEqual(updated.reminderDays, { spam: 7, primary: 30 }, "only supported reminder intervals are retained");
+    assertDeepEqual(
+      updated.lastCleanedAt,
+      { primary: "2026-01-01T00:00:00.000Z" },
+      "only valid target cleanup timestamps are retained"
     );
     assertDeepEqual(
       updated.agePresets,

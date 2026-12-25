@@ -11,7 +11,7 @@ A simple, privacy-first Manifest V3 Chrome extension that previews and cleans up
 5. Click the **TrashDash** toolbar icon.
 6. Choose folders or Gmail categories and set a global age threshold, or add a per-target age override.
 7. Choose an action per target: delete permanently, move to Trash, archive, mark as read, or move to an existing Gmail label.
-8. Optionally save age presets, set the per-run conversation limit, add custom Gmail labels, or refine the search with advanced filters.
+8. Optionally save cleanup profiles and age presets, set per-target reminders and the per-run limit, add custom Gmail labels, or refine the search.
 9. Click **Scan open Gmail tab** to preview matching conversation counts and actions.
 10. Review the confirmation. Permanent deletion requires checking **Allow permanent deletion for this run** before confirming.
 
@@ -23,6 +23,11 @@ A simple, privacy-first Manifest V3 Chrome extension that previews and cleans up
 - **Per-target actions:** Move to Trash, permanently delete, archive, mark as read, or move matching conversations to an existing Gmail label.
 - **Per-target age limits and presets:** Override the global age per folder/custom label, save up to 10 named presets, and cap each run at 1–10,000 conversations.
 - **Calendar protection:** Optionally exclude calendar invitations.
+- **Saved settings and searches:** Reuse named cleanup profiles and locally saved Gmail search favorites.
+- **Account selection:** Choose among open Gmail accounts; the confirmation identifies the account used.
+- **Reminders:** Set weekly, monthly, or quarterly per-target reminders. TrashDash checks them locally when opened; it does not run in the background.
+- **Convenience controls:** Open scan searches in a new tab, copy generated queries, clear all targets, and use the first-run walkthrough.
+- **Keyboard shortcuts:** `Alt+S` scans, `Alt+G` opens Gmail, `Alt+H` opens history, and `Escape` cancels confirmation.
 - **Validated query inputs:** Filter values are validated before scanning; date bounds replace the age threshold, and custom-label searches exclude Spam and Trash.
 - **One-click "Open" shortcut:** Jump directly to any folder's search results in Gmail to review or clean manually.
 - **Gmail categories:** Target `Primary`, `Social`, `Promotions`, `Updates`, and `Forums`.
@@ -37,6 +42,7 @@ A simple, privacy-first Manifest V3 Chrome extension that previews and cleans up
 | `activeTab` | Interact with the active Gmail tab when triggered. |
 | `scripting` | Inject `content.js` on demand into the open Gmail tab (no always-on background script). |
 | `storage` | Save folder/age preferences and local cleanup history. |
+| `clipboardWrite` | Copy a generated Gmail search query when you select **Copy**. |
 | `https://mail.google.com/*` | Find and operate inside your open Gmail tab only. |
 
 TrashDash does not call an external API or backend. Gmail search queries are processed by Gmail in the tab the user already opened.
