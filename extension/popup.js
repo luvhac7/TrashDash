@@ -2,11 +2,14 @@ import {
   DEFAULT_SETTINGS,
   FOLDERS,
   GMAIL_ORIGIN,
+  MAX_AGE_PRESETS,
   MAX_CUSTOM_LABELS,
+  TARGET_ACTIONS,
   appendHistory,
   buildCustomLabelQuery,
   buildGmailQuery,
   buildGmailSearchHash,
+  buildTargetActionQuery,
   clampDays,
   clearHistory,
   formatRelativeDate,
@@ -35,6 +38,11 @@ const elements = {
   customLabelInput: document.querySelector("#custom-label-input"),
   addCustomLabel: document.querySelector("#add-custom-label"),
   customLabelList: document.querySelector("#custom-label-list"),
+  maxPerRun: document.querySelector("#max-per-run-input"),
+  agePresetName: document.querySelector("#age-preset-name-input"),
+  saveAgePreset: document.querySelector("#save-age-preset"),
+  destinationLabelRow: document.querySelector("#destination-label-row"),
+  destinationLabel: document.querySelector("#destination-label-input"),
   advancedFilters: document.querySelector("#advanced-filters"),
   excludeStarred: document.querySelector("#exclude-starred-toggle"),
   excludeImportant: document.querySelector("#exclude-important-toggle"),
@@ -46,6 +54,7 @@ const elements = {
   hasAttachment: document.querySelector("#has-attachment-toggle"),
   readState: document.querySelector("#read-state-select"),
   automatedOnly: document.querySelector("#automated-only-toggle"),
+  excludeCalendarInvites: document.querySelector("#exclude-calendar-toggle"),
   selectDefaultFolders: document.querySelector("#select-default-folders"),
   ageSelect: document.querySelector("#age-select"),
   customAgeWrap: document.querySelector("#custom-age-wrap"),
@@ -62,10 +71,13 @@ const elements = {
   breakdownList: document.querySelector("#breakdown-list"),
   totalCount: document.querySelector("#total-count"),
   approxNote: document.querySelector("#approx-note"),
+  runLimitNote: document.querySelector("#run-limit-note"),
   actionButton: document.querySelector("#action-button"),
   confirmCard: document.querySelector("#confirm-card"),
   confirmSummary: document.querySelector("#confirm-summary"),
   confirmWarning: document.querySelector("#confirm-warning"),
+  permanentOptInRow: document.querySelector("#permanent-optin-row"),
+  permanentOptIn: document.querySelector("#permanent-optin"),
   cancelConfirm: document.querySelector("#cancel-confirm"),
   confirmCleanup: document.querySelector("#confirm-cleanup"),
   status: document.querySelector("#status"),
@@ -94,12 +106,21 @@ function setBusy(isBusy) {
   busy = isBusy;
   elements.scanButton.disabled = isBusy || !activeGmailTab;
   elements.actionButton.disabled = isBusy;
-  elements.confirmCleanup.disabled = isBusy;
+  elements.confirmCleanup.disabled = isBusy ||
+    (!elements.permanentOptInRow.hidden && !elements.permanentOptIn.checked);
   elements.cancelConfirm.disabled = isBusy;
   elements.selectDefaultFolders.disabled = isBusy;
   updateAgeFilterAvailability();
+  elements.maxPerRun.disabled = isBusy;
+  elements.agePresetName.disabled = isBusy;
+  elements.saveAgePreset.disabled = isBusy;
   elements.nonTrashAction.disabled = isBusy;
+  elements.destinationLabel.disabled = isBusy;
   elements.dryRunToggle.disabled = isBusy;
+  elements.permanentOptIn.disabled = isBusy;
+  for (const control of document.querySelectorAll(".target-action, .target-age")) {
+    control.disabled = isBusy;
+  }
   elements.customLabelInput.disabled = isBusy;
   elements.addCustomLabel.disabled = isBusy;
   for (const control of elements.advancedFilters.querySelectorAll("input, select")) {
@@ -199,10 +220,10 @@ function hasNonTrashFolderSelected() {
 function renderFolders() {
   elements.folderList.textContent = "";
   for (const folder of FOLDERS) {
-    const label = document.createElement("label");
-    label.className = "folder-item";
+    const row = document.createElement("div");
+    row.className = "folder-item";
 
-    const left = document.createElement("div");
+    const left = document.createElement("label");
     left.className = "folder-left";
 
     const checkbox = document.createElement("input");
@@ -224,19 +245,108 @@ function renderFolders() {
     textWrap.append(name, desc);
     left.append(checkbox, textWrap);
 
-    const tag = document.createElement("span");
-    tag.className = "folder-tag";
-    tag.textContent = folder.permanentOnly
-      ? "Delete"
-      : settings.nonTrashAction === "trash"
-        ? "Trash"
-        : "Delete";
-
-    label.append(left, tag);
-    elements.folderList.append(label);
+    row.append(left, renderTargetControls(folder.id, folder.label, folder.permanentOnly));
+    elements.folderList.append(row);
   }
   renderCustomLabels();
   elements.nonTrashActionRow.hidden = !hasNonTrashFolderSelected();
+  updateDestinationLabelVisibility();
+}
+
+function getTargetAction(targetId, permanentOnly = false) {
+  if (targetId.startsWith("custom:")) {
+    const label = targetId.slice("custom:".length);
+    return settings.customLabelActions[label] || settings.nonTrashAction;
+  }
+  return settings.folderActions[targetId] || (permanentOnly ? "delete" : settings.nonTrashAction);
+}
+
+function getActionDisplayName(action, destinationLabel = settings.destinationLabel) {
+  if (action === "label") {
+    return destinationLabel ? `Move to “${destinationLabel}”` : "Move to chosen label";
+  }
+  return TARGET_ACTIONS.find((item) => item.id === action)?.label || action;
+}
+
+function getActionSummaryVerb(action, destinationLabel = settings.destinationLabel) {
+  return action === "label" && destinationLabel
+    ? `move to “${destinationLabel}”`
+    : getActionDisplayName(action, destinationLabel).toLowerCase();
+}
+
+function renderTargetControls(targetId, label, permanentOnly = false) {
+  const controls = document.createElement("div");
+  controls.className = "target-controls";
+
+  const action = document.createElement("select");
+  action.className = "target-action";
+  action.setAttribute("aria-label", `${label} cleanup action`);
+  const availableActions = targetId === "trash"
+    ? TARGET_ACTIONS.filter((item) => item.id === "delete")
+    : targetId === "spam"
+      ? TARGET_ACTIONS.filter((item) => item.id === "delete" || item.id === "trash")
+      : TARGET_ACTIONS;
+  for (const option of availableActions) {
+    const optionElement = document.createElement("option");
+    optionElement.value = option.id;
+    optionElement.textContent = option.label;
+    action.append(optionElement);
+  }
+  action.value = getTargetAction(targetId, permanentOnly);
+  action.addEventListener("change", () => void saveTargetAction(targetId, action.value));
+
+  const age = document.createElement("input");
+  age.className = "target-age";
+  age.type = "number";
+  age.min = "1";
+  age.max = "3650";
+  age.step = "1";
+  age.inputMode = "numeric";
+  age.value = settings.targetAgeDays[targetId] ? String(settings.targetAgeDays[targetId]) : "";
+  age.placeholder = String(settings.daysOld);
+  age.title = `Older than in days; blank uses the global ${settings.daysOld}-day setting`;
+  age.setAttribute("aria-label", `${label} age threshold in days; blank uses the global threshold`);
+  age.addEventListener("change", () => void saveTargetAge(targetId, age.value));
+
+  controls.append(action, age);
+  return controls;
+}
+
+async function saveTargetAction(targetId, action) {
+  if (targetId.startsWith("custom:")) {
+    const label = targetId.slice("custom:".length);
+    settings = await saveSettings({
+      customLabelActions: { ...settings.customLabelActions, [label]: action }
+    });
+  } else {
+    settings = await saveSettings({
+      folderActions: { ...settings.folderActions, [targetId]: action }
+    });
+  }
+  invalidateScan();
+  renderFolders();
+  if (action === "label" && !settings.destinationLabel) {
+    setStatus("Enter an existing Gmail label under “Move matching mail to” before scanning.", "error");
+  } else {
+    setStatus("");
+  }
+}
+
+async function saveTargetAge(targetId, value) {
+  const targetAgeDays = { ...settings.targetAgeDays };
+  if (!value) {
+    delete targetAgeDays[targetId];
+  } else {
+    const days = Number(value);
+    if (!Number.isInteger(days) || days < 1 || days > 3650) {
+      setStatus("Target age must be a whole number between 1 and 3650 days.", "error");
+      return;
+    }
+    targetAgeDays[targetId] = days;
+  }
+  settings = await saveSettings({ targetAgeDays });
+  invalidateScan();
+  setStatus("");
 }
 
 function renderCustomLabels() {
@@ -261,15 +371,10 @@ function renderCustomLabels() {
     name.textContent = labelName;
     const description = document.createElement("span");
     description.className = "folder-desc";
-    description.textContent = settings.nonTrashAction === "delete"
-      ? "Custom Gmail label · delete permanently"
-      : "Custom Gmail label · move to Trash";
+    const actionId = getTargetAction(`custom:${labelName}`);
+    description.textContent = `Custom Gmail label · ${getActionDisplayName(actionId)}`;
     textWrap.append(name, description);
     left.append(textWrap);
-
-    const tag = document.createElement("span");
-    tag.className = "folder-tag";
-    tag.textContent = settings.nonTrashAction === "delete" ? "Delete" : "Trash";
 
     const remove = document.createElement("button");
     remove.className = "link-btn custom-label-remove";
@@ -278,9 +383,17 @@ function renderCustomLabels() {
     remove.setAttribute("aria-label", `Remove custom label ${labelName}`);
     remove.addEventListener("click", () => void removeCustomLabel(labelName));
 
-    row.append(left, tag, remove);
+    row.append(left, renderTargetControls(`custom:${labelName}`, labelName), remove);
     elements.customLabelList.append(row);
   }
+}
+
+function updateDestinationLabelVisibility() {
+  const selectedActions = [
+    ...settings.folders.map((id) => getTargetAction(id, FOLDERS.find((folder) => folder.id === id)?.permanentOnly)),
+    ...settings.customLabels.map((label) => getTargetAction(`custom:${label}`))
+  ];
+  elements.destinationLabelRow.hidden = !selectedActions.includes("label");
 }
 
 async function addCustomLabel() {
@@ -321,7 +434,8 @@ function readSearchFiltersFromForm() {
     maxSizeMb: elements.maxSize.value,
     hasAttachment: elements.hasAttachment.checked,
     readState: elements.readState.value,
-    automatedOnly: elements.automatedOnly.checked
+    automatedOnly: elements.automatedOnly.checked,
+    excludeCalendarInvites: elements.excludeCalendarInvites.checked
   });
 }
 
@@ -339,8 +453,13 @@ async function onSearchFiltersChange() {
 
 function syncFormFromSettings() {
   renderFolders();
+  renderAgePresets();
   const daysStr = String(settings.daysOld);
-  if (PRESET_DAYS.has(daysStr)) {
+  const savedPresetIndex = settings.agePresets.findIndex((preset) => preset.days === settings.daysOld);
+  if (savedPresetIndex >= 0) {
+    elements.ageSelect.value = `saved:${savedPresetIndex}`;
+    elements.customAgeWrap.hidden = true;
+  } else if (PRESET_DAYS.has(daysStr)) {
     elements.ageSelect.value = daysStr;
     elements.customAgeWrap.hidden = true;
   } else {
@@ -348,6 +467,8 @@ function syncFormFromSettings() {
     elements.customAgeWrap.hidden = false;
     elements.customAgeInput.value = daysStr;
   }
+  elements.maxPerRun.value = String(settings.maxPerRun);
+  elements.destinationLabel.value = settings.destinationLabel;
   elements.nonTrashAction.value = settings.nonTrashAction;
   elements.dryRunToggle.checked = settings.dryRun;
   elements.excludeStarred.checked = settings.filters.excludeStarred;
@@ -360,14 +481,32 @@ function syncFormFromSettings() {
   elements.hasAttachment.checked = settings.filters.hasAttachment;
   elements.readState.value = settings.filters.readState;
   elements.automatedOnly.checked = settings.filters.automatedOnly;
+  elements.excludeCalendarInvites.checked = settings.filters.excludeCalendarInvites;
   updateAgeFilterAvailability();
   updateActionButtonLabel();
+}
+
+function renderAgePresets() {
+  for (const option of elements.ageSelect.querySelectorAll("[data-saved-preset]")) {
+    option.remove();
+  }
+  const customOption = elements.ageSelect.querySelector('option[value="custom"]');
+  for (const [index, preset] of settings.agePresets.entries()) {
+    const option = document.createElement("option");
+    option.value = `saved:${index}`;
+    option.textContent = `${preset.name} (${preset.days} days)`;
+    option.dataset.savedPreset = "true";
+    elements.ageSelect.insertBefore(option, customOption);
+  }
 }
 
 function updateAgeFilterAvailability() {
   const dateRangeActive = Boolean(settings.filters.afterDate || settings.filters.beforeDate);
   elements.ageSelect.disabled = busy || dateRangeActive;
   elements.customAgeInput.disabled = busy || dateRangeActive;
+  for (const ageInput of document.querySelectorAll(".target-age")) {
+    ageInput.disabled = busy || dateRangeActive;
+  }
 }
 
 function invalidateScan() {
@@ -401,8 +540,8 @@ function updateActionButtonLabel() {
     const hasPermanent = lastScan.items.some((item) => item.count > 0 && item.permanent);
     elements.actionButton.className = "btn-danger";
     elements.actionButton.textContent = hasPermanent
-      ? `Clean up (${lastScan.totalDisplay} conversations)`
-      : `Move to Trash (${lastScan.totalDisplay} conversations)`;
+      ? `Review cleanup (${lastScan.totalDisplay} conversations)`
+      : `Review actions (${lastScan.totalDisplay} conversations)`;
   }
 }
 
@@ -433,7 +572,7 @@ function renderScanResults(scan) {
     meta.className = "breakdown-meta";
 
     const label = document.createElement("span");
-    label.textContent = item.label;
+    label.textContent = `${item.label} · ${item.actionLabel} · ${item.ageSummary}`;
 
     const right = document.createElement("div");
     right.className = "breakdown-right";
@@ -466,6 +605,8 @@ function renderScanResults(scan) {
 
   elements.totalCount.textContent = scan.totalDisplay;
   elements.approxNote.hidden = !scan.approximate;
+  elements.runLimitNote.textContent =
+    `One run is limited to ${settings.maxPerRun.toLocaleString()} conversations across all selected targets.`;
   elements.results.hidden = false;
   elements.confirmCard.hidden = true;
   updateActionButtonLabel();
@@ -502,18 +643,39 @@ async function handleScan() {
     const enabledFolders = settings.folders
       .map((id) => FOLDERS.find((folder) => folder.id === id))
       .filter(Boolean)
-      .map((folder) => ({
-        id: folder.id,
-        label: folder.label,
-        query: buildGmailQuery(folder.id, settings.daysOld, searchFilters),
-        permanent: folder.permanentOnly || settings.nonTrashAction === "delete"
-      }));
-    const enabledCustomLabels = settings.customLabels.map((label) => ({
-      id: `custom:${label}`,
-      label,
-      query: buildCustomLabelQuery(label, settings.daysOld, searchFilters),
-      permanent: settings.nonTrashAction === "delete"
-    }));
+      .map((folder) => {
+        const action = getTargetAction(folder.id, folder.permanentOnly);
+        const ageDays = settings.targetAgeDays[folder.id] || settings.daysOld;
+        const targetFilters = action === "mark-read" ? { ...searchFilters, readState: "any" } : searchFilters;
+        const query = buildGmailQuery(folder.id, ageDays, targetFilters);
+        return {
+          id: folder.id,
+          label: folder.label,
+          query: buildTargetActionQuery(query, action, settings.destinationLabel),
+          action,
+          actionLabel: getActionDisplayName(action),
+          ageDays,
+          ageSummary: getAgeSummary(searchFilters, ageDays),
+          permanent: action === "delete"
+        };
+      });
+    const enabledCustomLabels = settings.customLabels.map((label) => {
+      const id = `custom:${label}`;
+      const action = getTargetAction(id);
+      const ageDays = settings.targetAgeDays[id] || settings.daysOld;
+      const targetFilters = action === "mark-read" ? { ...searchFilters, readState: "any" } : searchFilters;
+      const query = buildCustomLabelQuery(label, ageDays, targetFilters);
+      return {
+        id,
+        label,
+        query: buildTargetActionQuery(query, action, settings.destinationLabel),
+        action,
+        actionLabel: getActionDisplayName(action),
+        ageDays,
+        ageSummary: getAgeSummary(searchFilters, ageDays),
+        permanent: action === "delete"
+      };
+    });
     const scanTargets = [...enabledFolders, ...enabledCustomLabels];
 
     const items = [];
@@ -543,6 +705,9 @@ async function handleScan() {
         id: folder.id,
         label: folder.label,
         query,
+        action: folder.action,
+        actionLabel: folder.actionLabel,
+        ageDays: folder.ageDays,
         permanent: folder.permanent,
         count: result.count,
         approximate: Boolean(result.approximate),
@@ -588,29 +753,33 @@ function showConfirmDialog() {
   }
 
   const activeItems = lastScan.items.filter((item) => item.count > 0);
-  const permCount = activeItems.filter((i) => i.permanent).reduce((s, i) => s + i.count, 0);
-  const trashCount = activeItems.filter((i) => !i.permanent).reduce((s, i) => s + i.count, 0);
-  const parts = [];
-  if (permCount > 0) {
-    parts.push(`permanently delete ~${permCount.toLocaleString()} conversations`);
+  const countsByAction = new Map();
+  for (const item of activeItems) {
+    countsByAction.set(item.action, (countsByAction.get(item.action) || 0) + item.count);
   }
-  if (trashCount > 0) {
-    parts.push(`move ~${trashCount.toLocaleString()} conversations to Trash`);
-  }
+  const parts = [...countsByAction].map(([action, count]) => {
+    return `~${count.toLocaleString()} ${getActionSummaryVerb(action)}`;
+  });
+  const needsPermanentOptIn = activeItems.some((item) => item.action === "delete");
+  elements.permanentOptIn.checked = false;
+  elements.permanentOptInRow.hidden = !needsPermanentOptIn;
 
   elements.confirmSummary.textContent =
-    `This will ${parts.join(" and ")} in ${activeItems.map((i) => i.label).join(", ")} using your open Gmail tab.`;
+    `This will process up to ${settings.maxPerRun.toLocaleString()} conversations total: ${parts.join("; ")} in ${activeItems.map((i) => i.label).join(", ")} using your open Gmail tab.`;
 
-  if (permCount > 0) {
+  if (needsPermanentOptIn) {
     elements.confirmWarning.textContent = "Permanent deletions bypass Trash and cannot be undone.";
     elements.confirmWarning.classList.remove("safe");
   } else {
-    elements.confirmWarning.textContent = "Messages will be moved to Trash and can still be recovered for 30 days.";
+    elements.confirmWarning.textContent = activeItems.some((item) => item.action === "trash")
+      ? "Messages moved to Trash can still be recovered for 30 days. Archive, read, and move-to-label actions do not delete messages."
+      : "Archive, mark-as-read, and move-to-label actions do not delete messages.";
     elements.confirmWarning.classList.add("safe");
   }
 
   elements.confirmCard.hidden = false;
   elements.actionButton.hidden = true;
+  setBusy(busy);
   elements.confirmCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
@@ -631,14 +800,24 @@ async function executeCleanup() {
       daysOld: currentScan.daysOld,
       ageSummary: currentScan.ageSummary,
       folders: targets.map((t) => t.label),
-      deletedCount: targets.filter((t) => t.permanent).reduce((s, t) => s + t.count, 0),
-      trashedCount: targets.filter((t) => !t.permanent).reduce((s, t) => s + t.count, 0),
+      actionCounts: targets.reduce((counts, target) => {
+        counts[target.action] = (counts[target.action] || 0) + target.count;
+        return counts;
+      }, {}),
+      destinationLabel: settings.destinationLabel,
+      deletedCount: targets.filter((t) => t.action === "delete").reduce((s, t) => s + t.count, 0),
+      trashedCount: targets.filter((t) => t.action === "trash").reduce((s, t) => s + t.count, 0),
       totalCount: currentScan.totalCount
     });
     setStatus(
-      `Dry-run complete: ${currentScan.totalDisplay} conversations would be cleaned (nothing deleted).`,
+      `Dry-run complete: actions would apply to ${currentScan.totalDisplay} conversations (nothing changed).`,
       "success"
     );
+    return;
+  }
+
+  if (targets.some((target) => target.action === "delete") && !elements.permanentOptIn.checked) {
+    setStatus("Check “Allow permanent deletion for this run” before confirming.", "error");
     return;
   }
 
@@ -653,11 +832,17 @@ async function executeCleanup() {
   setStatus("");
   setProgress(true, 0.05, "Starting cleanup in Gmail tab…");
 
-  let deletedTotal = 0;
-  let trashedTotal = 0;
+  const actionTotals = {};
+  let remainingBudget = settings.maxPerRun;
+  const completedTargets = [];
+  let limitReached = false;
 
   try {
     for (let i = 0; i < targets.length; i += 1) {
+      if (remainingBudget <= 0) {
+        limitReached = true;
+        break;
+      }
       const target = targets[i];
       setProgress(
         true,
@@ -666,23 +851,32 @@ async function executeCleanup() {
       );
 
       const response = await sendToGmailTab(activeGmailTab.id, {
-        type: "DELETE_QUERY",
+        type: "ACT_ON_QUERY",
         query: target.query,
-        permanent: target.permanent
+        action: target.action,
+        destinationLabel: settings.destinationLabel,
+        maxItems: remainingBudget
       });
 
+      const processedCount = Math.max(0, Number(response.result?.processedCount) || 0);
+      actionTotals[target.action] = (actionTotals[target.action] || 0) + processedCount;
+      remainingBudget = Math.max(0, remainingBudget - processedCount);
+      if (remainingBudget === 0 &&
+          (i + 1 < targets.length || Number(response.result?.remainingCount) > 0)) {
+        limitReached = true;
+      }
+      if (processedCount > 0 || response.ok) {
+        completedTargets.push(target.label);
+      }
       if (!response.ok) {
         throw new Error(response.error || `Could not clean ${target.label}.`);
       }
 
-      const cleaned = Math.max(0, (response.result?.initialCount || 0) - (response.result?.remainingCount || 0));
-      if (target.permanent) {
-        deletedTotal += cleaned;
-      } else {
-        trashedTotal += cleaned;
-      }
     }
 
+    const deletedTotal = actionTotals.delete || 0;
+    const trashedTotal = actionTotals.trash || 0;
+    const totalProcessed = Object.values(actionTotals).reduce((sum, count) => sum + count, 0);
     await appendHistory({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       timestamp: new Date().toISOString(),
@@ -690,10 +884,12 @@ async function executeCleanup() {
       status: "success",
       daysOld: currentScan.daysOld,
       ageSummary: currentScan.ageSummary,
-      folders: targets.map((t) => t.label),
+      folders: completedTargets,
+      actionCounts: actionTotals,
+      destinationLabel: settings.destinationLabel,
       deletedCount: deletedTotal,
       trashedCount: trashedTotal,
-      totalCount: deletedTotal + trashedTotal
+      totalCount: totalProcessed
     });
 
     setProgress(false);
@@ -704,7 +900,16 @@ async function executeCleanup() {
     if (trashedTotal > 0) {
       summary.push(`${trashedTotal.toLocaleString()} moved to Trash`);
     }
-    setStatus(`Cleanup complete: ${summary.join(", ") || "done"}.`, "success");
+    for (const [action, count] of Object.entries(actionTotals)) {
+      if (action === "delete" || action === "trash" || count <= 0) {
+        continue;
+      }
+      summary.push(`${count.toLocaleString()} ${getActionSummaryVerb(action)}`);
+    }
+    setStatus(
+      `Actions complete: ${summary.join(", ") || "no conversations processed"}.${limitReached ? ` The ${settings.maxPerRun.toLocaleString()}-conversation run limit was reached; scan again to continue.` : ""}`,
+      "success"
+    );
     lastScan = null;
     elements.results.hidden = true;
   } catch (error) {
@@ -716,10 +921,12 @@ async function executeCleanup() {
       status: "error",
       daysOld: currentScan.daysOld,
       ageSummary: currentScan.ageSummary,
-      folders: targets.map((t) => t.label),
-      deletedCount: deletedTotal,
-      trashedCount: trashedTotal,
-      totalCount: deletedTotal + trashedTotal,
+      folders: completedTargets,
+      actionCounts: actionTotals,
+      destinationLabel: settings.destinationLabel,
+      deletedCount: actionTotals.delete || 0,
+      trashedCount: actionTotals.trash || 0,
+      totalCount: Object.values(actionTotals).reduce((sum, count) => sum + count, 0),
       error: error.message
     });
     setStatus(`Cleanup stopped: ${error.message}`, "error");
@@ -766,16 +973,12 @@ async function renderHistory() {
     if (entry.status === "error") {
       detail.textContent = entry.error || "Unknown error.";
     } else if (isDry) {
-      detail.textContent = `Simulated ${(entry.totalCount || 0).toLocaleString()} conversations.`;
+      detail.textContent = `Simulated: ${formatActionCounts(entry.actionCounts, entry.destinationLabel) || `${(entry.totalCount || 0).toLocaleString()} conversations`}.`;
     } else {
-      const parts = [];
-      if (entry.deletedCount > 0) {
-        parts.push(`${entry.deletedCount.toLocaleString()} deleted`);
-      }
-      if (entry.trashedCount > 0) {
-        parts.push(`${entry.trashedCount.toLocaleString()} trashed`);
-      }
-      detail.textContent = parts.join(", ") || "0 conversations";
+      detail.textContent = formatActionCounts(entry.actionCounts, entry.destinationLabel) ||
+        [entry.deletedCount > 0 ? `${entry.deletedCount.toLocaleString()} deleted` : "",
+          entry.trashedCount > 0 ? `${entry.trashedCount.toLocaleString()} trashed` : ""]
+          .filter(Boolean).join(", ") || "0 conversations";
     }
 
     const meta = document.createElement("p");
@@ -788,6 +991,18 @@ async function renderHistory() {
     card.append(top, detail, meta);
     elements.historyList.append(card);
   }
+}
+
+function formatActionCounts(actionCounts, destinationLabel) {
+  if (!actionCounts || typeof actionCounts !== "object") {
+    return "";
+  }
+  return Object.entries(actionCounts)
+    .filter(([, count]) => Number(count) > 0)
+    .map(([action, count]) => {
+      return `${Number(count).toLocaleString()} ${getActionSummaryVerb(action, destinationLabel)}`;
+    })
+    .join(", ");
 }
 
 async function init() {
@@ -836,7 +1051,13 @@ async function init() {
       return;
     }
     elements.customAgeWrap.hidden = true;
-    settings = await saveSettings({ daysOld: clampDays(elements.ageSelect.value) });
+    const savedIndex = elements.ageSelect.value.startsWith("saved:")
+      ? Number.parseInt(elements.ageSelect.value.slice("saved:".length), 10)
+      : -1;
+    const savedPreset = Number.isInteger(savedIndex) ? settings.agePresets[savedIndex] : null;
+    settings = await saveSettings({
+      daysOld: savedPreset ? savedPreset.days : clampDays(elements.ageSelect.value)
+    });
     invalidateScan();
   });
 
@@ -848,10 +1069,72 @@ async function init() {
   });
 
   elements.nonTrashAction.addEventListener("change", async () => {
-    settings = await saveSettings({ nonTrashAction: elements.nonTrashAction.value });
+    const folderActions = { ...settings.folderActions };
+    for (const folder of FOLDERS) {
+      if (!folder.permanentOnly) {
+        folderActions[folder.id] = elements.nonTrashAction.value;
+      }
+    }
+    const customLabelActions = Object.fromEntries(
+      settings.customLabels.map((label) => [label, elements.nonTrashAction.value])
+    );
+    settings = await saveSettings({
+      nonTrashAction: elements.nonTrashAction.value,
+      folderActions,
+      customLabelActions
+    });
     invalidateScan();
     renderFolders();
   });
+
+  elements.maxPerRun.addEventListener("change", async () => {
+    const limit = Number(elements.maxPerRun.value);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 10000) {
+      setStatus("Run limit must be a whole number between 1 and 10000.", "error");
+      elements.maxPerRun.value = String(settings.maxPerRun);
+      return;
+    }
+    settings = await saveSettings({ maxPerRun: limit });
+    invalidateScan();
+    setStatus("");
+  });
+
+  elements.saveAgePreset.addEventListener("click", async () => {
+    const name = elements.agePresetName.value.trim();
+    if (!name || name.length > 24 || /[\u0000-\u001f\u007f]/.test(name)) {
+      setStatus("Preset name must be 1–24 characters without control characters.", "error");
+      return;
+    }
+    if (settings.agePresets.some((preset) => preset.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+      setStatus("A preset with that name already exists.", "error");
+      return;
+    }
+    if (settings.agePresets.length >= MAX_AGE_PRESETS) {
+      setStatus(`You can save up to ${MAX_AGE_PRESETS} age presets.`, "error");
+      return;
+    }
+    settings = await saveSettings({
+      agePresets: [...settings.agePresets, { name, days: settings.daysOld }]
+    });
+    elements.agePresetName.value = "";
+    syncFormFromSettings();
+    setStatus(`Saved age preset “${name}”.`, "success");
+  });
+
+  elements.destinationLabel.addEventListener("change", async () => {
+    const value = elements.destinationLabel.value.trim();
+    try {
+      settings = await saveSettings({ destinationLabel: value ? validateCustomLabel(value) : "" });
+      elements.destinationLabel.value = settings.destinationLabel;
+      invalidateScan();
+      setStatus("");
+    } catch (error) {
+      setStatus(error.message, "error");
+      elements.destinationLabel.value = settings.destinationLabel;
+    }
+  });
+
+  elements.permanentOptIn.addEventListener("change", () => setBusy(busy));
 
   elements.dryRunToggle.addEventListener("change", async () => {
     settings = await saveSettings({ dryRun: elements.dryRunToggle.checked });

@@ -14,10 +14,12 @@ TrashDash is designed with privacy as a core requirement.
 ## Local Browser Storage
 
 The extension uses `chrome.storage.local` solely on your device to store:
-- Selected folder checkboxes and age filter preferences.
+- Selected folder/category targets, per-target actions and age thresholds, named age presets, the per-run limit, and destination Gmail label.
 - Custom label targets and user-entered search filter preferences.
 - Dry-run toggle preference.
-- Local cleanup activity history (timestamp, folder labels, and aggregate counts — capped at the last 50 runs).
+- Local cleanup activity history (timestamp, target labels, action types, destination label when used, and aggregate counts — capped at the last 50 runs).
+
+The run-specific permanent-deletion opt-in is not saved as a preference; it must be checked again for each run.
 
 You can clear this history at any time from the **History → Clear** button or by removing the extension.
 

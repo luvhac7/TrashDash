@@ -320,6 +320,27 @@ h2 {
   border: 1px solid var(--border);
 }
 
+.target-controls {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.target-action {
+  width: 112px;
+  min-width: 0;
+  padding: 0 4px;
+  font-size: 10px;
+}
+
+.target-age {
+  width: 52px;
+  min-width: 0;
+  padding: 0 4px;
+  text-align: center;
+}
+
 /* Form rows */
 .field-row {
   display: flex;
@@ -393,6 +414,10 @@ input[type="date"] {
   flex-shrink: 0;
 }
 
+.age-preset-row {
+  margin-bottom: 8px;
+}
+
 .custom-label-list {
   margin-top: 6px;
 }
@@ -407,6 +432,12 @@ input[type="date"] {
 
 .custom-label-remove {
   flex-shrink: 0;
+}
+
+.helper-text {
+  margin: 6px 0;
+  color: var(--muted);
+  font-size: 10.5px;
 }
 
 .advanced-filters {

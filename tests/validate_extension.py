@@ -86,10 +86,14 @@ def validate_privacy_and_urls():
         assert "fetch(" not in src, f"Unexpected network fetch() in direct mode file {fname}"
 
     content_js = read_text(os.path.join(EXT_DIR, "content.js"))
-    # Ensure tr.zA is only used with .length, never reading row text/subject/body
+    # Rows may be selected for user-requested actions, but content access stays count-only.
     for line in content_js.splitlines():
         if "tr.zA" in line:
-            assert ".length" in line, f"Message row accessed beyond count in content.js: {line.strip()}"
+            assert "querySelectorAll" in line, f"Unexpected message-row use in content.js: {line.strip()}"
+    row_members = set(re.findall(r"\brow\.([A-Za-z_$][\w$]*)", content_js))
+    assert row_members <= {"querySelectorAll"}, (
+        f"Message row accessed beyond checkbox controls in content.js: {sorted(row_members)}"
+    )
 
     print("OK  Privacy audit (zero network calls, Gmail-only URLs, row text never read)")
 

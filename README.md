@@ -1,7 +1,7 @@
 # TrashDash
 
 ![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white)
-![Version](https://img.shields.io/badge/version-2.1.0-1a73e8)
+![Version](https://img.shields.io/badge/version-2.2.0-1a73e8)
 ![Privacy](https://img.shields.io/badge/privacy-zero%20content%20reads-137333)
 ![License](https://img.shields.io/badge/license-MIT-informational)
 
@@ -22,12 +22,15 @@ A clean, privacy-first **Chrome Extension (Manifest V3)** to preview, simulate, 
 ## Features
 
 - **Zero setup:** Load unpacked in Chrome, open Gmail, and start scanning immediately.
-- **Preview before deleting:** Scans `Spam`, `Trash`, and optional `Promotions`, `Social`, and `Updates` folders and shows exact or estimated conversation counts (`50+`) before taking action.
-- **Flexible age filter:** Clean conversations older than `7`, `14`, `30` (default), `60`, `90`, `180`, `365` days, or any custom value (`1`–`3650` days).
+- **Preview before actions:** Scans `Spam`, `Trash`, and optional `Primary`, `Social`, `Promotions`, `Updates`, and `Forums` categories, showing exact or estimated conversation counts before changes.
+- **Per-target cleanup:** Choose whether each folder/category/custom label is deleted, moved to Trash, archived, marked as read, or moved to an existing Gmail label.
+- **Flexible age filters:** Set age thresholds independently per target and save up to 10 named presets; custom thresholds range from `1` to `3650` days.
+- **Run safety cap:** Limit each cleanup to `1`–`10,000` conversations across all selected targets.
 - **Advanced Gmail search:** Add custom labels and narrow searches by date, sender/domain, size, attachment, read status, starred/important status, or common automated-sender patterns.
+- **Calendar protection:** Optionally exclude calendar invitations from search results.
 - **Guided filters:** Validated criteria are saved locally and used to build Gmail searches for the preview.
-- **Safe category handling:** Defaults to **Move to Trash** (recoverable for 30 days) for inbox categories, while **Spam** and **Trash** use permanent deletion.
-- **Explicit confirmation:** In-UI confirmation card clearly warns when deletion is permanent and cannot be undone.
+- **Permanent deletion opt-in:** Permanent deletion requires an explicit per-run checkbox in addition to the review and confirmation flow.
+- **Explicit confirmation:** The confirmation card summarizes selected actions and run limit before Trash, archive, read, label, or delete operations.
 - **Dry-run simulation:** Test scans and log simulated runs without touching a single email.
 - **One-click Gmail shortcuts:** Jump straight to any folder's `older_than` search in Gmail with **Open**.
 - **Local activity history:** Stores the last 50 cleanup runs in `chrome.storage.local` with one-click JSON export.
@@ -38,7 +41,7 @@ A clean, privacy-first **Chrome Extension (Manifest V3)** to preview, simulate, 
 
 ## Architecture
 
-### 1. Current Production Mode (`v2.1.0` — 100% Local, Zero Backend)
+### 1. Current Production Mode (`v2.2.0` — 100% Local, Zero Backend)
 
 ```mermaid
 flowchart LR
@@ -69,7 +72,7 @@ When scaling **TrashDash** into a public multi-user SaaS product (supporting sch
 | **7** | **Workflow → Gmail API** | Executes paginated `messages.list` and chunked `batchDelete` / `batchModify` (1,000 IDs/batch). |
 | **8** | **AppSync → Amazon DynamoDB** | Persists user preferences, cleanup schedules, and immutable audit logs. |
 
-> **Note:** The AWS diagram above is the **scalable cloud reference architecture** for future multi-user releases. The `v2.1.0` extension in `extension/` runs 100% locally with **no AWS resources deployed or required**.
+> **Note:** The AWS diagram above is the **scalable cloud reference architecture** for future multi-user releases. The `v2.2.0` extension in `extension/` runs 100% locally with **no AWS resources deployed or required**.
 
 ---
 
@@ -80,7 +83,7 @@ When scaling **TrashDash** into a public multi-user SaaS product (supporting sch
 3. Enable **Developer mode** (top-right toggle).
 4. Click **Load unpacked** and select the [`extension/`](extension/) directory.
 5. Open [Gmail](https://mail.google.com/) in a Chrome tab (signed in, English UI recommended).
-6. Click the **TrashDash** toolbar icon → **Scan open Gmail tab** → review counts → **Clean up** → **Confirm**.
+6. Click the **TrashDash** toolbar icon → scan → review counts and per-target actions → confirm. Permanent deletion also requires the per-run opt-in.
 
 ---
 
@@ -104,7 +107,7 @@ TrashDash/
 │   ├── shared.js
 │   └── README.md
 ├── scripts/
-│   └── package_extension.sh    # Builds dist/trashdash-v2.1.0.zip
+│   └── package_extension.sh    # Builds a versioned release zip
 ├── tests/
 │   ├── validate_extension.py   # Manifest, DOM, privacy, syntax & test runner
 │   └── test_logic.js           # Unit tests for extension/shared.js
@@ -145,7 +148,7 @@ Build a release zip for Chrome Web Store or GitHub Releases:
 ./scripts/package_extension.sh
 ```
 
-Output: `dist/trashdash-v2.1.0.zip`
+Output: `dist/trashdash-v2.2.0.zip`
 
 ---
 
@@ -155,7 +158,7 @@ Output: `dist/trashdash-v2.1.0.zip`
 git init
 git branch -M main
 git add .
-git commit -m "Initial launch: TrashDash v2.1.0"
+git commit -m "Release TrashDash v2.2.0"
 git remote add origin https://github.com/luvhac7/TrashDash.git
 git push -u origin main
 ```
