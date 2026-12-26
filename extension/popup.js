@@ -42,7 +42,8 @@ import {
   isScanFresh,
   applyPostScanGuard,
   clampSafetyLimit,
-  buildRestoreFromTrashQuery
+  buildRestoreFromTrashQuery,
+  formatDryRunSummary
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -1419,10 +1420,7 @@ async function executeCleanup() {
       trashedCount: targets.filter((t) => t.action === "trash").reduce((s, t) => s + t.count, 0),
       totalCount: currentScan.totalCount
     });
-    setStatus(
-      `Dry-run complete: actions would apply to ${currentScan.totalDisplay} conversations (nothing changed).`,
-      "success"
-    );
+    setStatus(formatDryRunSummary(targets), "success");
     return;
   }
 

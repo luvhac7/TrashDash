@@ -506,6 +506,15 @@ async function runTests() {
     assertEqual(buildRestoreFromTrashQuery(0), "in:trash older_than:1d", "clamps days");
   });
 
+  await test("formatDryRunSummary lists actions without side effects", async () => {
+    assert(formatDryRunSummary([]).includes("0 matching"), "empty");
+    const msg = formatDryRunSummary([
+      { action: "trash", count: 12 },
+      { action: "delete", count: 3 }
+    ]);
+    assert(msg.includes("12 trash") && msg.includes("3 delete") && msg.includes("no changes"), "populated");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

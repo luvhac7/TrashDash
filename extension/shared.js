@@ -926,3 +926,16 @@ export function clampSafetyLimit(value) {
 export function buildRestoreFromTrashQuery(daysOld = 30) {
   return `in:trash older_than:${clampDays(daysOld)}d`;
 }
+
+export function formatDryRunSummary(items) {
+  const active = (Array.isArray(items) ? items : []).filter((item) => (Number(item.count) || 0) > 0);
+  if (active.length === 0) {
+    return "Dry-run: 0 matching conversations would be changed.";
+  }
+  const byAction = {};
+  for (const item of active) {
+    byAction[item.action] = (byAction[item.action] || 0) + (Number(item.count) || 0);
+  }
+  const parts = Object.entries(byAction).map(([action, count]) => `${count.toLocaleString()} ${action}`);
+  return `Dry-run simulation (no changes made): ${parts.join(", ")} across ${active.length} target(s).`;
+}
