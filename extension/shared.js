@@ -1241,3 +1241,112 @@ export function countActiveFilters(filters = {}) {
   if (value.excludeCalendarInvites) count += 1;
   return count;
 }
+
+export function formatSizeRangeSummary(minSizeMb, maxSizeMb) {
+  const min = String(minSizeMb ?? "").trim();
+  const max = String(maxSizeMb ?? "").trim();
+  if (min && max) return `${min}–${max} MB`;
+  if (min) return `> ${min} MB`;
+  if (max) return `< ${max} MB`;
+  return "";
+}
+
+export function countSelectedTargets(settingsObj = {}) {
+  const folders = Array.isArray(settingsObj?.folders) ? settingsObj.folders.length : 0;
+  const labels = Array.isArray(settingsObj?.customLabels) ? settingsObj.customLabels.length : 0;
+  return folders + labels;
+}
+
+export function isPermanentAction(action) {
+  return action === "delete";
+}
+
+export function formatReminderSummary(intervalDays, lastCleanedIso, nowMs = Date.now()) {
+  const interval = Number.parseInt(intervalDays, 10);
+  if (!Number.isFinite(interval) || interval < 1) {
+    return "";
+  }
+  const lastMs = Date.parse(lastCleanedIso || "");
+  if (Number.isNaN(lastMs)) {
+    return `Every ${interval}d · due now`;
+  }
+  const daysLeft = Math.ceil((lastMs + interval * 86400000 - nowMs) / 86400000);
+  return daysLeft <= 0 ? `Every ${interval}d · due now` : `Every ${interval}d · ${daysLeft}d left`;
+}
+
+export function validateMaxItems(value, min = 1, max = 10000) {
+  const num = Number(value);
+  if (!Number.isInteger(num) || num < min || num > max) {
+    throw new Error(`Value must be a whole number between ${min} and ${max}.`);
+  }
+  return num;
+}
+
+export function isGmailSearchHash(hash) {
+  return typeof hash === "string" && /^#search\/.+/.test(hash.trim());
+}
+
+export function normalizeToastText(raw) {
+  return String(raw ?? "").replace(/\s+/g, " ").trim();
+}
+
+export function buildActionAuditSummary(actionTotals = {}) {
+  const parts = Object.entries(actionTotals || {})
+    .filter(([, count]) => Number(count) > 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([action, count]) => `${action}:${Number(count)}`);
+  return parts.length ? parts.join(" | ") : "none";
+}
+
+export function getHistoryStats(entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  let dryRuns = 0;
+  let errors = 0;
+  let scanOnly = 0;
+  let totalConversations = 0;
+  for (const entry of list) {
+    if (entry?.mode === "dry-run") dryRuns += 1;
+    else if (entry?.mode === "scan") scanOnly += 1;
+    else if (entry?.status === "error") errors += 1;
+    else totalConversations += Number(entry?.totalCount) || 0;
+  }
+  return { totalRuns: list.length, dryRuns, scanOnly, errors, totalConversations };
+}
+
+export function deduplicateHistoryEntries(entries) {
+  const seen = new Set();
+  const result = [];
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    const key = entry?.id ? String(entry.id) : null;
+    if (key && seen.has(key)) {
+      continue;
+    }
+    if (key) seen.add(key);
+    result.push(entry);
+  }
+  return result;
+}
+
+export function formatDurationMs(ms) {
+  const value = Math.max(0, Math.round(Number(ms) || 0));
+  if (value < 1000) return `${value} ms`;
+  const seconds = (value / 1000).toFixed(1);
+  return `${seconds}s`;
+}
+
+export function supportsClipboardApi(navObj = typeof navigator !== "undefined" ? navigator : null) {
+  return Boolean(navObj?.clipboard && typeof navObj.clipboard.writeText === "function");
+}
+
+export function parseVersionTag(tag) {
+  const match = String(tag ?? "").trim().match(/^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/);
+  if (!match) {
+    return null;
+  }
+  return {
+    major: Number.parseInt(match[1], 10),
+    minor: Number.parseInt(match[2], 10),
+    patch: Number.parseInt(match[3], 10),
+    prerelease: match[4] || ""
+  };
+}
