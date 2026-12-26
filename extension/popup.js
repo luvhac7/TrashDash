@@ -184,6 +184,7 @@ const elements = {
   runDiagnosticsBtn: document.querySelector("#run-diagnostics-btn"),
   downloadSupportReportBtn: document.querySelector("#download-support-report-btn"),
   checkLayoutBtn: document.querySelector("#check-layout-btn"),
+  openPermissionsBtn: document.querySelector("#open-permissions-btn"),
   manualVersionInput: document.querySelector("#manual-version-input"),
   checkVersionBtn: document.querySelector("#check-version-btn"),
   diagnosticsOutput: document.querySelector("#diagnostics-output"),
@@ -2168,6 +2169,12 @@ async function init() {
     updateActionButtonLabel();
   });
 
+  elements.openPermissionsBtn.addEventListener("click", () => {
+    const url = chrome.runtime?.getURL?.("permissions.html");
+    if (url && chrome.tabs?.create) {
+      void chrome.tabs.create({ url });
+    }
+  });
   elements.checkLayoutBtn.addEventListener("click", async () => {
     await refreshGmailTabState();
     if (!activeGmailTab) {
