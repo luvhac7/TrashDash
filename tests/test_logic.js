@@ -475,6 +475,204 @@ async function runTests() {
     assert(requiresTypedConfirmation(500), "above threshold");
   });
 
+  await test("isScanFresh rejects stale or invalid timestamps", async () => {
+    const now = Date.parse("2026-12-26T10:00:00.000Z");
+    assert(isScanFresh("2026-12-26T09:56:00.000Z", now), "4 min old is fresh");
+    assert(!isScanFresh("2026-12-26T09:50:00.000Z", now), "10 min old is stale");
+    assert(!isScanFresh("", now), "empty is stale");
+  });
+
+  await test("applyPostScanGuard adds a before date guard when missing", async () => {
+    assertEqual(
+      applyPostScanGuard("in:spam older_than:30d", "2026-12-26T12:00:00.000Z"),
+      "in:spam older_than:30d before:2026/12/27",
+      "adds next-day before guard"
+    );
+    assertEqual(
+      applyPostScanGuard("in:spam before:2026/01/01", "2026-12-26T12:00:00.000Z"),
+      "in:spam before:2026/01/01",
+      "preserves explicit before date"
+    );
+  });
+
+  await test("clampSafetyLimit constrains threshold bounds", async () => {
+    assertEqual(clampSafetyLimit(250), 250, "valid");
+    assertEqual(clampSafetyLimit(5), 1000, "too small defaults");
+    assertEqual(clampSafetyLimit(50000), 10000, "capped at 10000");
+  });
+
+  await test("buildRestoreFromTrashQuery targets Trash safely", async () => {
+    assertEqual(buildRestoreFromTrashQuery(14), "in:trash older_than:14d", "trash restore query");
+    assertEqual(buildRestoreFromTrashQuery(0), "in:trash older_than:1d", "clamps days");
+  });
+
+  await test("formatDryRunSummary lists actions without side effects", async () => {
+    assert(formatDryRunSummary([]).includes("0 matching"), "empty");
+    const msg = formatDryRunSummary([
+      { action: "trash", count: 12 },
+      { action: "delete", count: 3 }
+    ]);
+    assert(msg.includes("12 trash") && msg.includes("3 delete") && msg.includes("no changes"), "populated");
+  });
+
+  await test("buildCompletionReport formats final cleanup summary", async () => {
+    const report = buildCompletionReport({
+      actionTotals: { trash: 10, archive: 4 },
+      completedTargets: ["Promotions", "Social"],
+      partialFailures: [],
+      limitReached: true
+    });
+    assertEqual(report.totalProcessed, 14, "total");
+    assert(report.headline.includes("14") && report.headline.includes("run limit reached"), "headline");
+  });
+
+  await test("translateUi returns localized strings with English fallback", async () => {
+    assertEqual(translateUi("historyTab", "es"), "Historial", "spanish");
+    assertEqual(translateUi("cleanTab", "xx"), "Clean", "fallback to en");
+  });
+
+  await test("getLocaleDirection identifies RTL locales", async () => {
+    assertEqual(getLocaleDirection("ar"), "rtl", "Arabic is RTL");
+    assertEqual(getLocaleDirection("he-IL"), "rtl", "Hebrew is RTL");
+    assertEqual(getLocaleDirection("en"), "ltr", "English is LTR");
+  });
+
+  await test("formatBadgeCount caps large counts for toolbar badge", async () => {
+    assertEqual(formatBadgeCount(0), "", "zero clears badge");
+    assertEqual(formatBadgeCount(42), "42", "small count");
+    assertEqual(formatBadgeCount(2500), "999+", "capped count");
+  });
+
+  await test("serializeSettingsExport wraps settings with schema metadata", async () => {
+    const parsed = JSON.parse(serializeSettingsExport({ daysOld: 45 }));
+    assertEqual(parsed.schemaVersion, 1, "version included");
+    assertEqual(parsed.settings.daysOld, 45, "settings preserved");
+  });
+
+  await test("parseImportedSettings validates JSON and unwraps exports", async () => {
+    const unwrapped = parseImportedSettings(JSON.stringify({ schemaVersion: 1, settings: { daysOld: 90 } }));
+    assertEqual(unwrapped.daysOld, 90, "unwraps settings envelope");
+    let threw = false;
+    try { parseImportedSettings("{bad"); } catch { threw = true; }
+    assert(threw, "invalid JSON throws");
+  });
+
+  await test("getProfilesForAccount filters profiles bound to another Gmail account", async () => {
+    const profiles = [
+      { name: "Shared", settings: { gmailAccount: "auto" } },
+      { name: "Work", settings: { gmailAccount: "1" } },
+      { name: "Personal", settings: { gmailAccount: "0" } }
+    ];
+    assertDeepEqual(getProfilesForAccount(profiles, "1").map((p) => p.name), ["Shared", "Work"], "account 1");
+    assertEqual(getProfilesForAccount(profiles, "auto").length, 3, "auto returns all");
+  });
+
+  await test("appendHistory skips recording when historyEnabled is false", async () => {
+    await saveSettings({ historyEnabled: false });
+    await appendHistory({ id: "skip-me" });
+    assertEqual((await getHistory()).length, 0, "history disabled");
+  });
+
+  await test("pruneHistoryByRetention drops entries older than retention window", async () => {
+    const now = Date.parse("2026-12-26T00:00:00.000Z");
+    const out = pruneHistoryByRetention([
+      { id: "new", timestamp: "2026-12-20T00:00:00.000Z" },
+      { id: "old", timestamp: "2025-01-01T00:00:00.000Z" }
+    ], 30, now);
+    assertDeepEqual(out.map((e) => e.id), ["new"], "drops old entry");
+  });
+
+  await test("filterHistoryEntries filters by status and search text", async () => {
+    const entries = [
+      { id: "1", mode: "direct", status: "success", folders: ["Spam"] },
+      { id: "2", mode: "dry-run", status: "success", folders: ["Promotions"] },
+      { id: "3", mode: "direct", status: "error", folders: ["Trash"], error: "timeout" }
+    ];
+    assertDeepEqual(filterHistoryEntries(entries, { status: "dry-run" }).map((e) => e.id), ["2"], "dry-run only");
+    assertDeepEqual(filterHistoryEntries(entries, { query: "timeout" }).map((e) => e.id), ["3"], "error text match");
+  });
+
+  await test("formatHistoryCsv escapes commas and quotes safely", async () => {
+    const csv = formatHistoryCsv([
+      { timestamp: "2026-12-26T00:00:00Z", mode: "direct", status: "error", totalCount: 2, folders: ["Spam", "Trash"], error: 'bad, "quoted"' }
+    ]);
+    assert(csv.includes('timestamp,mode,status,totalCount,folders,error'), "header row");
+    assert(csv.includes('bad, ""quoted""'), "escaped quotes and commas");
+  });
+
+  await test("normalizeExportFields keeps only allowed unique fields", async () => {
+    assertDeepEqual(
+      normalizeExportFields(["timestamp", "bogus", "timestamp", "error"]),
+      ["timestamp", "error"],
+      "sanitized unique fields"
+    );
+    assert(normalizeExportFields([]).includes("timestamp"), "falls back when empty");
+  });
+
+  await test("getHistoryEntryLabel distinguishes dry-run, scan-only, and live entries", async () => {
+    assertEqual(getHistoryEntryLabel({ mode: "dry-run", status: "success" }), "Dry-run (no changes)", "dry run");
+    assertEqual(getHistoryEntryLabel({ mode: "scan", status: "success" }), "Scan only", "scan only");
+    assertEqual(getHistoryEntryLabel({ mode: "direct", status: "error" }), "Stopped", "error");
+    assertEqual(getHistoryEntryLabel({ mode: "direct", status: "success" }), "Cleaned", "cleaned");
+  });
+
+  await test("migrateSettings upgrades v1 settings to schema v2", async () => {
+    const migrated = migrateSettings({ daysOld: 60 });
+    assertEqual(migrated.schemaVersion, SETTINGS_SCHEMA_VERSION, "schema upgraded");
+    assertEqual(migrated.deduplicateTargets, true, "default deduplicate set");
+    assertEqual(migrated.historyEnabled, true, "default historyEnabled set");
+  });
+
+  await test("buildPrivacyDiagnostics reports zero external calls and local storage", async () => {
+    const diag = buildPrivacyDiagnostics({ settingsCount: 10, historyCount: 3, hasPendingScan: false });
+    assertEqual(diag.oauthConfigured, false, "no oauth");
+    assertEqual(diag.externalNetworkCalls, 0, "no network");
+    assertEqual(diag.readsMessageBodies, false, "no bodies");
+    assertEqual(diag.storageScope, "chrome.storage.local", "local storage");
+  });
+
+  await test("buildSanitizedSupportReport excludes emails, labels, and queries", async () => {
+    const report = buildSanitizedSupportReport(
+      { folders: ["spam"], customLabels: ["SecretClient"], customSearchQuery: "from:boss@example.com", locale: "en", theme: "dark" },
+      [{ error: "private" }],
+      "2.3.0"
+    );
+    const json = JSON.stringify(report);
+    assert(!json.includes("SecretClient"), "label stripped");
+    assert(!json.includes("boss@example.com"), "email stripped");
+    assertEqual(report.customLabelCount, 1, "counts preserved");
+    assertEqual(report.historyCount, 1, "history count preserved");
+  });
+
+  await test("isAccountSessionMismatch blocks actions when Gmail account switches", async () => {
+    assert(
+      isAccountSessionMismatch("Gmail tab connected (account #1)", "https://mail.google.com/mail/u/2/#inbox"),
+      "mismatch detected"
+    );
+    assert(
+      !isAccountSessionMismatch("Gmail tab connected (account #2)", "https://mail.google.com/mail/u/1/#inbox"),
+      "matching account passes"
+    );
+  });
+
+  await test("isSupportedChromiumBrowser recognizes Chrome and Edge", async () => {
+    assert(isSupportedChromiumBrowser("Mozilla/5.0 Chrome/130.0.0.0 Edg/130.0.0.0"), "Edge supported");
+    assert(isSupportedChromiumBrowser("Mozilla/5.0 Chrome/130.0.0.0 Safari/537.36"), "Chrome supported");
+    assert(!isSupportedChromiumBrowser("Mozilla/5.0 Firefox/130.0"), "Firefox flagged");
+  });
+
+  await test("checkBrowserCompatibility reports missing extension APIs", async () => {
+    assertDeepEqual(checkBrowserCompatibility({ hasTabs: true, hasScripting: true, hasStorage: true }), { compatible: true, missing: [] }, "all present");
+    assertDeepEqual(checkBrowserCompatibility({ hasTabs: true, hasScripting: false, hasStorage: true }), { compatible: false, missing: ["scripting"] }, "missing scripting");
+  });
+
+  await test("compareVersions and evaluateManualUpdateCheck compare semver offline", async () => {
+    assertEqual(compareVersions("2.3.0", "2.4.0"), -1, "older detected");
+    assertEqual(compareVersions("2.3.0", "2.3.0"), 0, "equal");
+    assertEqual(compareVersions("3.0.0", "2.9.9"), 1, "newer");
+    assertEqual(evaluateManualUpdateCheck("2.3.0", "2.4.0").updateAvailable, true, "update available");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
