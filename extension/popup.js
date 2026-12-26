@@ -154,6 +154,7 @@ const elements = {
   completionReportText: document.querySelector("#completion-report-text"),
   srAnnouncer: document.querySelector("#sr-announcer"),
   highContrastToggle: document.querySelector("#high-contrast-toggle"),
+  themeSelect: document.querySelector("#theme-select"),
   localeSelect: document.querySelector("#locale-select"),
   status: document.querySelector("#status"),
   historyList: document.querySelector("#history-list"),
@@ -858,6 +859,8 @@ function syncFormFromSettings() {
   elements.readOnlyToggle.checked = settings.readOnlyMode;
   elements.highContrastToggle.checked = settings.highContrast;
   document.body.classList.toggle("high-contrast", settings.highContrast);
+  elements.themeSelect.value = settings.theme;
+  document.documentElement.dataset.theme = settings.theme;
   elements.localeSelect.value = settings.locale;
   applyLocale();
   elements.dryRunToggle.checked = settings.dryRun;
@@ -1961,6 +1964,11 @@ async function init() {
   elements.deduplicateTargetsToggle.addEventListener("change", async () => {
     settings = await saveSettings({ deduplicateTargets: elements.deduplicateTargetsToggle.checked });
     invalidateScan();
+  });
+
+  elements.themeSelect.addEventListener("change", async () => {
+    settings = await saveSettings({ theme: elements.themeSelect.value });
+    document.documentElement.dataset.theme = settings.theme;
   });
 
   elements.localeSelect.addEventListener("change", async () => {
