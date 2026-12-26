@@ -1161,3 +1161,12 @@ export function buildSanitizedSupportReport(settingsObj = {}, historyEntries = [
     theme: ["system", "light", "dark"].includes(safeSettings.theme) ? safeSettings.theme : "system"
   };
 }
+
+export function isAccountSessionMismatch(scannedAccountLabel, activeTabUrl) {
+  const scannedMatch = String(scannedAccountLabel || "").match(/account #(\d+)/i);
+  const activeIndex = getGmailAccountIndex(activeTabUrl || "");
+  if (!scannedMatch || activeIndex === null) {
+    return false;
+  }
+  return Number(scannedMatch[1]) - 1 !== Number(activeIndex);
+}

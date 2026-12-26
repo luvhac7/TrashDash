@@ -644,6 +644,17 @@ async function runTests() {
     assertEqual(report.historyCount, 1, "history count preserved");
   });
 
+  await test("isAccountSessionMismatch blocks actions when Gmail account switches", async () => {
+    assert(
+      isAccountSessionMismatch("Gmail tab connected (account #1)", "https://mail.google.com/mail/u/2/#inbox"),
+      "mismatch detected"
+    );
+    assert(
+      !isAccountSessionMismatch("Gmail tab connected (account #2)", "https://mail.google.com/mail/u/1/#inbox"),
+      "matching account passes"
+    );
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

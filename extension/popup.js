@@ -52,7 +52,8 @@ import {
   parseImportedSettings,
   filterHistoryEntries,
   formatHistoryCsv,
-  getHistoryEntryLabel
+  getHistoryEntryLabel,
+  isAccountSessionMismatch
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -1521,6 +1522,10 @@ async function executeCleanup() {
   await refreshGmailTabState();
   if (!activeGmailTab) {
     setStatus("Gmail tab was closed. Reopen Gmail and scan again.", "error");
+    return;
+  }
+  if (isAccountSessionMismatch(currentScan.accountLabel, activeGmailTab.url)) {
+    setStatus("The active Gmail account changed since this scan. Re-scan before acting.", "error");
     return;
   }
 
