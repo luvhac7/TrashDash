@@ -1411,7 +1411,7 @@ async function executeCleanup() {
       setProgress(
         true,
         0.1 + (i / targets.length) * 0.85,
-        `Cleaning ${target.label} (${target.display})…`
+        `Cleaning ${target.label} (${i + 1} of ${targets.length} · ${target.display} matched · ${remainingBudget.toLocaleString()} left in budget)…`
       );
 
       const response = await sendToGmailTab(activeGmailTab.id, {
