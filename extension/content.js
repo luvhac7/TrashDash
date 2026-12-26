@@ -435,6 +435,21 @@
       return false;
     }
 
+    if (message.type === "CHECK_LAYOUT") {
+      const main = getActiveMain();
+      const toolbars = getVisibleToolbar(main);
+      const selectAll = findSelectAllCheckbox(main);
+      sendResponse({
+        ok: true,
+        layout: {
+          hasMain: main !== document,
+          hasToolbar: toolbars.length > 0,
+          hasSelectAll: Boolean(selectAll)
+        }
+      });
+      return false;
+    }
+
     if (message.type === "SCAN_QUERY") {
       navigateToSearch(message.query)
         .then((result) => sendResponse({ ok: true, result }))
