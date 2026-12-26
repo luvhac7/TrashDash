@@ -768,6 +768,12 @@ async function runTests() {
     assertEqual(out[0].id, "a", "order kept");
   });
 
+  await test("formatDurationMs formats milliseconds and seconds cleanly", async () => {
+    assertEqual(formatDurationMs(420), "420 ms", "sub-second");
+    assertEqual(formatDurationMs(2350), "2.4s", "seconds");
+    assertEqual(formatDurationMs(-5), "0 ms", "negative clamped");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
