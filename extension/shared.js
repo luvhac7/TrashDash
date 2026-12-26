@@ -131,6 +131,7 @@ export const DEFAULT_SETTINGS = {
   desktopNotifications: false,
   previewTourDismissed: false,
   historyEnabled: true,
+  recordScanHistory: false,
   historyRetentionDays: 90,
   exportFields: ["timestamp", "mode", "status", "totalCount", "folders", "error"],
   filters: { ...DEFAULT_SEARCH_FILTERS },
@@ -690,6 +691,7 @@ export async function getSettings() {
   merged.desktopNotifications = Boolean(merged.desktopNotifications);
   merged.previewTourDismissed = Boolean(merged.previewTourDismissed);
   merged.historyEnabled = merged.historyEnabled !== false;
+  merged.recordScanHistory = Boolean(merged.recordScanHistory);
   merged.historyRetentionDays = clampDays(merged.historyRetentionDays);
   merged.exportFields = normalizeExportFields(merged.exportFields);
   merged.dryRun = Boolean(merged.dryRun);
@@ -749,6 +751,7 @@ export async function saveSettings(partial) {
   next.desktopNotifications = Boolean(next.desktopNotifications);
   next.previewTourDismissed = Boolean(next.previewTourDismissed);
   next.historyEnabled = next.historyEnabled !== false;
+  next.recordScanHistory = Boolean(next.recordScanHistory);
   next.historyRetentionDays = clampDays(next.historyRetentionDays);
   next.exportFields = normalizeExportFields(next.exportFields);
   next.dryRun = Boolean(next.dryRun);
@@ -1188,4 +1191,26 @@ export function checkBrowserCompatibility(env = {}) {
     compatible: missing.length === 0,
     missing
   };
+}
+
+export function compareVersions(current, latest) {
+  const parse = (v) => String(v || "0.0.0").replace(/^v/i, "").split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const a = parse(current);
+  const b = parse(latest);
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len; i += 1) {
+    const av = a[i] || 0;
+    const bv = b[i] || 0;
+    if (av !== bv) {
+      return av < bv ? -1 : 1;
+    }
+  }
+  return 0;
+}
+
+export function evaluateManualUpdateCheck(currentVersion, latestVersion) {
+  const cmp = compareVersions(currentVersion, latestVersion);
+  if (cmp < 0) return { updateAvailable: true, message: `Update available: ${latestVersion} (installed: ${currentVersion}).` };
+  if (cmp === 0) return { updateAvailable: false, message: `Up to date (${currentVersion}).` };
+  return { updateAvailable: false, message: `Installed version (${currentVersion}) is newer than ${latestVersion}.` };
 }
