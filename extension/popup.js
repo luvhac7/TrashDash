@@ -139,6 +139,8 @@ const elements = {
   typedConfirmInput: document.querySelector("#typed-confirm-input"),
   permanentOptInRow: document.querySelector("#permanent-optin-row"),
   permanentOptIn: document.querySelector("#permanent-optin"),
+  permanentSecondCheckRow: document.querySelector("#permanent-second-check-row"),
+  permanentSecondCheck: document.querySelector("#permanent-second-check"),
   cancelConfirm: document.querySelector("#cancel-confirm"),
   confirmCleanup: document.querySelector("#confirm-cleanup"),
   undoTrashBtn: document.querySelector("#undo-trash-btn"),
@@ -196,7 +198,8 @@ function setBusy(isBusy) {
   elements.actionButton.disabled = isBusy;
   const typedBlocked = !elements.typedConfirmRow.hidden &&
     elements.typedConfirmInput.value.trim() !== "CONFIRM";
-  elements.confirmCleanup.disabled = isBusy || typedBlocked ||
+  const secondBlocked = !elements.permanentSecondCheckRow.hidden && !elements.permanentSecondCheck.checked;
+  elements.confirmCleanup.disabled = isBusy || typedBlocked || secondBlocked ||
     (!elements.permanentOptInRow.hidden && !elements.permanentOptIn.checked);
   elements.cancelConfirm.disabled = isBusy;
   elements.selectDefaultFolders.disabled = isBusy;
@@ -1367,6 +1370,8 @@ function showConfirmDialog() {
   elements.typedConfirmRow.hidden = !needsTypedConfirm;
   elements.permanentOptIn.checked = false;
   elements.permanentOptInRow.hidden = !needsPermanentOptIn;
+  elements.permanentSecondCheck.checked = false;
+  elements.permanentSecondCheckRow.hidden = !needsPermanentOptIn;
   const accountSummary = lastScan.accountLabel.match(/account #\d+/i)?.[0] || "selected Gmail account";
 
   elements.confirmSummary.textContent =
@@ -1426,8 +1431,8 @@ async function executeCleanup() {
     return;
   }
 
-  if (targets.some((target) => target.action === "delete") && !elements.permanentOptIn.checked) {
-    setStatus("Check “Allow permanent deletion for this run” before confirming.", "error");
+  if (targets.some((target) => target.action === "delete") && (!elements.permanentOptIn.checked || !elements.permanentSecondCheck.checked)) {
+    setStatus("Complete both permanent-deletion confirmation checkboxes before continuing.", "error");
     return;
   }
 
@@ -1909,6 +1914,7 @@ async function init() {
 
   elements.typedConfirmInput.addEventListener("input", () => setBusy(busy));
   elements.permanentOptIn.addEventListener("change", () => setBusy(busy));
+  elements.permanentSecondCheck.addEventListener("change", () => setBusy(busy));
 
   elements.deduplicateTargetsToggle.addEventListener("change", async () => {
     settings = await saveSettings({ deduplicateTargets: elements.deduplicateTargetsToggle.checked });
