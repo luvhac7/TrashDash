@@ -60,7 +60,8 @@ import {
   evaluateManualUpdateCheck,
   checkBrowserCompatibility,
   isSupportedChromiumBrowser,
-  getProfilesForAccount
+  getProfilesForAccount,
+  countActiveFilters
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -116,6 +117,7 @@ const elements = {
   openQueryFavorite: document.querySelector("#open-query-favorite"),
   removeQueryFavorite: document.querySelector("#remove-query-favorite"),
   advancedFilters: document.querySelector("#advanced-filters"),
+  activeFilterBadge: document.querySelector("#active-filter-badge"),
   excludeStarred: document.querySelector("#exclude-starred-toggle"),
   excludeImportant: document.querySelector("#exclude-important-toggle"),
   afterDate: document.querySelector("#after-date-input"),
@@ -950,6 +952,9 @@ function syncFormFromSettings() {
   elements.automatedOnly.checked = settings.filters.automatedOnly;
   elements.excludeCalendarInvites.checked = settings.filters.excludeCalendarInvites;
   elements.sortResults.value = settings.sortResultsByCount ? "count" : "folder";
+  const activeFilters = countActiveFilters(settings.filters);
+  elements.activeFilterBadge.hidden = activeFilters === 0;
+  elements.activeFilterBadge.textContent = `${activeFilters} active`;
   updateAgeFilterAvailability();
   updateActionButtonLabel();
 }
