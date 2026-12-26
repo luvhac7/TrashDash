@@ -56,7 +56,8 @@ import {
   isAccountSessionMismatch,
   HISTORY_EXPORT_FIELDS,
   buildPrivacyDiagnostics,
-  buildSanitizedSupportReport
+  buildSanitizedSupportReport,
+  evaluateManualUpdateCheck
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -179,6 +180,8 @@ const elements = {
   dismissStatusBtn: document.querySelector("#dismiss-status-btn"),
   runDiagnosticsBtn: document.querySelector("#run-diagnostics-btn"),
   downloadSupportReportBtn: document.querySelector("#download-support-report-btn"),
+  manualVersionInput: document.querySelector("#manual-version-input"),
+  checkVersionBtn: document.querySelector("#check-version-btn"),
   diagnosticsOutput: document.querySelector("#diagnostics-output"),
   status: document.querySelector("#status"),
   historyEnabledToggle: document.querySelector("#history-enabled-toggle"),
@@ -2149,6 +2152,18 @@ async function init() {
     updateActionButtonLabel();
   });
 
+  elements.checkVersionBtn.addEventListener("click", () => {
+    const current = chrome.runtime?.getManifest?.().version || "2.3.0";
+    const target = elements.manualVersionInput.value.trim();
+    if (!target) {
+      setStatus(`Installed version: ${current}. Paste a release version to compare offline.`, "");
+      return;
+    }
+    const res = evaluateManualUpdateCheck(current, target);
+    elements.diagnosticsOutput.textContent = res.message;
+    elements.diagnosticsOutput.hidden = false;
+    setStatus(res.message, res.updateAvailable ? "" : "success");
+  });
   elements.downloadSupportReportBtn.addEventListener("click", async () => {
     const history = await getHistory();
     const version = chrome.runtime?.getManifest?.().version || "2.3.0";
