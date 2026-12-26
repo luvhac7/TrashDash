@@ -2097,6 +2097,12 @@ async function init() {
     } else if (event.code === "KeyH") {
       event.preventDefault();
       switchTab("history");
+    } else if (event.code === "KeyC") {
+      event.preventDefault();
+      switchTab("clean");
+    } else if (event.code === "KeyR" && !elements.resumeScanButton.hidden && !elements.resumeScanButton.disabled) {
+      event.preventDefault();
+      elements.resumeScanButton.click();
     }
   });
 
