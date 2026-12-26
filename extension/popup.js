@@ -113,6 +113,7 @@ const elements = {
   nonTrashActionRow: document.querySelector("#non-trash-action-row"),
   nonTrashAction: document.querySelector("#non-trash-action"),
   deduplicateTargetsToggle: document.querySelector("#deduplicate-targets-toggle"),
+  readOnlyToggle: document.querySelector("#read-only-toggle"),
   dryRunToggle: document.querySelector("#dry-run-toggle"),
   scanButton: document.querySelector("#scan-button"),
   scanResumeRow: document.querySelector("#scan-resume-row"),
@@ -232,6 +233,7 @@ function setBusy(isBusy) {
   elements.removeQueryFavorite.disabled = isBusy || !elements.queryFavoriteSelect.value;
   elements.sortResults.disabled = isBusy;
   elements.deduplicateTargetsToggle.disabled = isBusy;
+  elements.readOnlyToggle.disabled = isBusy;
   elements.dryRunToggle.disabled = isBusy;
   elements.permanentOptIn.disabled = isBusy;
   for (const control of document.querySelectorAll(".target-action, .target-age, .target-reminder")) {
@@ -830,6 +832,7 @@ function syncFormFromSettings() {
   elements.customQuery.value = settings.customSearchQuery;
   elements.nonTrashAction.value = settings.nonTrashAction;
   elements.deduplicateTargetsToggle.checked = settings.deduplicateTargets;
+  elements.readOnlyToggle.checked = settings.readOnlyMode;
   elements.dryRunToggle.checked = settings.dryRun;
   elements.excludeStarred.checked = settings.filters.excludeStarred;
   elements.excludeImportant.checked = settings.filters.excludeImportant;
@@ -1066,6 +1069,9 @@ function renderScanResults(scan) {
   elements.results.hidden = false;
   elements.confirmCard.hidden = true;
   updateActionButtonLabel();
+  if (settings.readOnlyMode) {
+    elements.actionButton.hidden = true;
+  }
 }
 
 async function copySearchQuery(query) {
@@ -1352,6 +1358,10 @@ async function retrySingleTarget(targetId) {
 }
 
 function showConfirmDialog() {
+  if (settings.readOnlyMode) {
+    setStatus("Read-only scan mode is enabled. Turn it off to run cleanup actions.", "");
+    return;
+  }
   if (!lastScan || lastScan.totalCount === 0) {
     return;
   }
@@ -1923,6 +1933,12 @@ async function init() {
   elements.deduplicateTargetsToggle.addEventListener("change", async () => {
     settings = await saveSettings({ deduplicateTargets: elements.deduplicateTargetsToggle.checked });
     invalidateScan();
+  });
+
+  elements.readOnlyToggle.addEventListener("change", async () => {
+    settings = await saveSettings({ readOnlyMode: elements.readOnlyToggle.checked });
+    elements.actionButton.hidden = settings.readOnlyMode || !lastScan || lastScan.totalCount === 0;
+    elements.confirmCard.hidden = true;
   });
 
   elements.dryRunToggle.addEventListener("change", async () => {
