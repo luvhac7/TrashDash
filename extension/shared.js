@@ -1289,3 +1289,11 @@ export function isGmailSearchHash(hash) {
 export function normalizeToastText(raw) {
   return String(raw ?? "").replace(/\s+/g, " ").trim();
 }
+
+export function buildActionAuditSummary(actionTotals = {}) {
+  const parts = Object.entries(actionTotals || {})
+    .filter(([, count]) => Number(count) > 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([action, count]) => `${action}:${Number(count)}`);
+  return parts.length ? parts.join(" | ") : "none";
+}
