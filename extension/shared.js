@@ -1273,3 +1273,11 @@ export function formatReminderSummary(intervalDays, lastCleanedIso, nowMs = Date
   const daysLeft = Math.ceil((lastMs + interval * 86400000 - nowMs) / 86400000);
   return daysLeft <= 0 ? `Every ${interval}d · due now` : `Every ${interval}d · ${daysLeft}d left`;
 }
+
+export function validateMaxItems(value, min = 1, max = 10000) {
+  const num = Number(value);
+  if (!Number.isInteger(num) || num < min || num > max) {
+    throw new Error(`Value must be a whole number between ${min} and ${max}.`);
+  }
+  return num;
+}

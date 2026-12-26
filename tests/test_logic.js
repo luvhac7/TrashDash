@@ -726,6 +726,16 @@ async function runTests() {
     assertEqual(formatReminderSummary(30, "2026-12-20T00:00:00.000Z", now), "Every 30d · 24d left", "days remaining");
   });
 
+  await test("validateMaxItems enforces integer range bounds", async () => {
+    assertEqual(validateMaxItems(250), 250, "valid");
+    let threw = false;
+    try { validateMaxItems(0); } catch { threw = true; }
+    assert(threw, "zero rejected");
+    threw = false;
+    try { validateMaxItems(2.5); } catch { threw = true; }
+    assert(threw, "float rejected");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
