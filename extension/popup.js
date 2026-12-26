@@ -55,7 +55,8 @@ import {
   getHistoryEntryLabel,
   isAccountSessionMismatch,
   HISTORY_EXPORT_FIELDS,
-  buildPrivacyDiagnostics
+  buildPrivacyDiagnostics,
+  buildSanitizedSupportReport
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -177,6 +178,7 @@ const elements = {
   statusWrap: document.querySelector("#status-wrap"),
   dismissStatusBtn: document.querySelector("#dismiss-status-btn"),
   runDiagnosticsBtn: document.querySelector("#run-diagnostics-btn"),
+  downloadSupportReportBtn: document.querySelector("#download-support-report-btn"),
   diagnosticsOutput: document.querySelector("#diagnostics-output"),
   status: document.querySelector("#status"),
   historyEnabledToggle: document.querySelector("#history-enabled-toggle"),
@@ -2147,6 +2149,19 @@ async function init() {
     updateActionButtonLabel();
   });
 
+  elements.downloadSupportReportBtn.addEventListener("click", async () => {
+    const history = await getHistory();
+    const version = chrome.runtime?.getManifest?.().version || "2.3.0";
+    const report = buildSanitizedSupportReport(settings, history, version);
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "trashdash-support-report.json";
+    link.click();
+    URL.revokeObjectURL(url);
+    setStatus("Downloaded sanitized support report (no emails or labels).", "success");
+  });
   elements.runDiagnosticsBtn.addEventListener("click", async () => {
     const history = await getHistory();
     const report = buildPrivacyDiagnostics({
