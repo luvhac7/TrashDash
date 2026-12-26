@@ -25,7 +25,8 @@ import {
   validateCustomSearchQuery,
   validateSearchFilters,
   explainResultPrecision,
-  buildCountComparison
+  buildCountComparison,
+  summarizeScanBreakdown
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -98,6 +99,7 @@ const elements = {
   progressText: document.querySelector("#progress-text"),
   results: document.querySelector("#results"),
   resultsAgePill: document.querySelector("#results-age-pill"),
+  resultActionSummary: document.querySelector("#result-action-summary"),
   breakdownList: document.querySelector("#breakdown-list"),
   approxExplanation: document.querySelector("#approx-explanation"),
   comparisonCard: document.querySelector("#comparison-card"),
@@ -859,6 +861,10 @@ function getAgeSummary(filters, daysOld) {
 function renderScanResults(scan) {
   elements.resultsAgePill.textContent = scan.ageSummary;
   elements.breakdownList.textContent = "";
+  const actionBreakdown = summarizeScanBreakdown(scan.items);
+  elements.resultActionSummary.textContent = actionBreakdown.length
+    ? `Combined preview by action: ${actionBreakdown.map((entry) => `${entry.approximate ? "~" : ""}${entry.count.toLocaleString()} ${getActionSummaryVerb(entry.action)}`).join(" · ")}`
+    : "No completed folder scans yet.";
 
   const maxCount = Math.max(1, ...scan.items.map((item) => item.count));
   for (const item of scan.items) {
