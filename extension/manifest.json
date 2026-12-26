@@ -2,11 +2,12 @@
   "manifest_version": 3,
   "name": "TrashDash",
   "description": "Preview and directly clean up old messages in your open Gmail tab — no OAuth or Google Cloud setup required.",
-  "version": "2.1.0",
+  "version": "2.3.0",
   "permissions": [
     "activeTab",
     "scripting",
-    "storage"
+    "storage",
+    "clipboardWrite"
   ],
   "host_permissions": [
     "https://mail.google.com/*"

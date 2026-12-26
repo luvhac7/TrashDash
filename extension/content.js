@@ -179,13 +179,6 @@
     return null;
   }
 
-  function findSelectAllMatchingBanner(main) {
-    const links = [...main.querySelectorAll('span[role="link"], button, a')].filter(isVisible);
-    return links.find((el) =>
-      /select all (conversations|messages) that match this search/i.test((el.textContent || "").trim())
-    ) || null;
-  }
-
   function getActionLabel(el) {
     return [
       el.getAttribute("aria-label") || "",
@@ -194,7 +187,7 @@
     ].map((s) => s.replace(/\s+/g, " ").trim());
   }
 
-  function findToolbarActionButton(main, permanent) {
+  function findToolbarActionButton(main, action) {
     const toolbars = getVisibleToolbar(main);
     const candidates = [];
     for (const bar of toolbars) {
@@ -202,7 +195,7 @@
       candidates.push(...items);
     }
 
-    if (permanent) {
+    if (action === "delete") {
       return candidates.find((el) =>
         getActionLabel(el).some((label) => /^delete forever$/i.test(label))
       ) || candidates.find((el) =>
@@ -210,11 +203,15 @@
       ) || null;
     }
 
-    return candidates.find((el) =>
-      getActionLabel(el).some(
-        (label) => (/^delete$/i.test(label) || /\bmove to trash\b/i.test(label)) && !/forever/i.test(label)
-      )
-    ) || null;
+    const patterns = {
+      trash: (label) => /^delete$/i.test(label) || /\bmove to trash\b/i.test(label),
+      archive: (label) => /^archive$/i.test(label),
+      "mark-read": (label) => /^mark as read$/i.test(label)
+    };
+    const matches = patterns[action];
+    return matches
+      ? candidates.find((el) => getActionLabel(el).some((label) => matches(label) && !/forever/i.test(label))) || null
+      : null;
   }
 
   async function confirmGmailDialogIfPresent() {
@@ -238,119 +235,176 @@
     const alerts = [...document.querySelectorAll('div.bAq, span.bAq, div[role="alert"], div.vh')].filter(isVisible);
     for (const el of alerts) {
       const text = (el.textContent || "").replace(/\s+/g, " ").trim();
-      if (/moved to trash|deleted forever|conversations? deleted|bulk action|has been deleted/i.test(text)) {
+      if (/moved to trash|moved to|deleted forever|conversations? deleted|bulk action|has been deleted|archived|marked as read/i.test(text)) {
         return text;
       }
     }
     return "";
   }
 
-  async function deleteCurrentQuery(query, permanent) {
-    const MAX_PASSES = 6;
-    let totalBefore = 0;
+  function getRowCheckbox(row) {
+    return [...row.querySelectorAll('[role="checkbox"]')].find(isVisible) || null;
+  }
+
+  function selectVisibleRows(main, maxItems) {
+    const toolbarCheckbox = findSelectAllCheckbox(main);
+    const toolbarState = toolbarCheckbox?.getAttribute("aria-checked");
+    if (toolbarState === "true" || toolbarState === "mixed") {
+      throw new Error("Clear any existing Gmail conversation selection, then run the action again.");
+    }
+
+    const rows = [...main.querySelectorAll("tr.zA")].filter(isVisible);
+    const entries = rows.map((row) => ({ row, checkbox: getRowCheckbox(row) }));
+    if (entries.some((entry) => !entry.checkbox)) {
+      throw new Error("Could not identify Gmail conversation checkboxes. No action was applied.");
+    }
+
+    const selectedEntries = entries.filter(({ checkbox }) => checkbox.getAttribute("aria-checked") === "true");
+    if (selectedEntries.length > 0) {
+      throw new Error("Clear any existing Gmail conversation selection, then run the action again.");
+    }
+
+    const selected = entries.slice(0, Math.min(maxItems, entries.length));
+    if (selected.length === 0) {
+      throw new Error("No visible Gmail conversations could be selected for this action.");
+    }
+    for (const { checkbox } of selected) {
+      clickElement(checkbox);
+    }
+    return { selectedCount: selected.length, selectedCheckboxes: selected.map(({ checkbox }) => checkbox) };
+  }
+
+  function clearSelectedRows(checkboxes) {
+    for (const checkbox of checkboxes) {
+      if (checkbox.isConnected && checkbox.getAttribute("aria-checked") === "true") {
+        clickElement(checkbox);
+      }
+    }
+  }
+
+  async function waitForOldToastToClear() {
+    if (!readActionToast()) {
+      return;
+    }
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline && readActionToast()) {
+      await SLEEP(200);
+    }
+    if (readActionToast()) {
+      throw new Error("Gmail is still showing a previous action confirmation. Wait for it to clear and retry.");
+    }
+  }
+
+  async function moveToLabelAction(main, destinationLabel) {
+    const toolbarButtons = getVisibleToolbar(main)
+      .flatMap((bar) => [...bar.querySelectorAll('div[role="button"], button')])
+      .filter(isVisible);
+    const moveButton = toolbarButtons.find((el) =>
+      getActionLabel(el).some((label) => /^move to$/i.test(label))
+    );
+    if (!moveButton) {
+      throw new Error("Could not find Gmail's Move to toolbar menu. No conversation was moved.");
+    }
+
+    clickElement(moveButton);
+    await SLEEP(400);
+    const menus = [...document.querySelectorAll('[role="menu"], .J-M')].filter(isVisible);
+    const menu = menus.at(-1);
+    if (!menu) {
+      throw new Error("Gmail's Move to menu did not open. No conversation was moved.");
+    }
+    const items = [...menu.querySelectorAll('[role="menuitem"], [role="menuitemcheckbox"], [role="option"]')]
+      .filter(isVisible)
+      .filter((el) => {
+        const name = (el.getAttribute("aria-label") || el.textContent || "").replace(/\s+/g, " ").trim();
+        return name === destinationLabel;
+      });
+    if (items.length !== 1) {
+      throw new Error(`Could not find one exact “${destinationLabel}” destination in Gmail's Move to menu. No conversation was moved.`);
+    }
+
+    clickElement(items[0]);
+  }
+
+  async function waitForActionResult(before) {
+    let after = before;
+    const deadline = Date.now() + 12000;
+    await SLEEP(900);
+    while (Date.now() < deadline) {
+      const toast = readActionToast();
+      if (!isLoading()) {
+        after = readCurrentCount();
+        if (after.count < before.count || after.emptyDetected || toast) {
+          return { confirmed: true };
+        }
+      }
+      await SLEEP(350);
+    }
+    return { confirmed: false };
+  }
+
+  async function actOnCurrentQuery(query, action, destinationLabel, requestedMaxItems) {
+    const maxItems = Math.min(10000, Math.max(1, Number.parseInt(requestedMaxItems, 10) || 500));
+    let initialCount = 0;
+    let current = { count: 0, approximate: false, display: "0" };
+    let processedCount = 0;
     let passes = 0;
-    let current = await navigateToSearch(query);
-    totalBefore = current.count;
+    const maxPasses = Math.min(1000, Math.ceil(maxItems / 10) + 2);
 
-    if (current.count === 0) {
-      return { ok: true, initialCount: 0, remainingCount: 0, passes: 0 };
-    }
-
-    while (passes < MAX_PASSES && current.count > 0) {
-      const main = getActiveMain();
-      const selectAll = findSelectAllCheckbox(main);
-      if (!selectAll) {
-        throw new Error(
-          "Could not find Gmail's Select All checkbox. Make sure Gmail is visible and using the standard layout."
-        );
-      }
-
-      if (selectAll.getAttribute("aria-checked") !== "true") {
-        clickElement(selectAll);
-        await SLEEP(450);
-      }
-
-      // If more than 1 page matches, click "Select all conversations that match this search"
-      const selectAllBanner = findSelectAllMatchingBanner(main);
-      const selectedAllMatching = Boolean(selectAllBanner);
-      if (selectAllBanner) {
-        clickElement(selectAllBanner);
-        await SLEEP(450);
-      }
-
-      const actionBtn = findToolbarActionButton(main, permanent);
-      if (!actionBtn) {
-        // Unselect before aborting so the user's tab stays clean
-        if (selectAll.getAttribute("aria-checked") === "true") {
-          clickElement(selectAll);
-        }
-        const needed = permanent ? "Delete forever" : "Delete";
-        throw new Error(
-          `Could not find Gmail's "${needed}" toolbar button. Make sure Gmail language is English, or use "Open" to clean manually.`
-        );
-      }
-
-      clickElement(actionBtn);
-      await confirmGmailDialogIfPresent();
-
-      // Wait for Gmail to process the deletion and show confirmation toast or drop count
-      const beforeCount = current.count;
-      const beforeApprox = current.approximate;
-      let after = current;
-      let toastMessage = "";
-      const waitDeadline = Date.now() + 12000;
-      await SLEEP(1200);
-      while (Date.now() < waitDeadline) {
-        const toast = readActionToast();
-        if (toast) {
-          toastMessage = toast;
-        }
-        if (!isLoading()) {
-          after = readCurrentCount();
-          if (after.count < beforeCount || after.emptyDetected) {
-            break;
+    try {
+      current = await navigateToSearch(query);
+      initialCount = current.count;
+      while (passes < maxPasses && current.count > 0 && processedCount < maxItems) {
+        await waitForOldToastToClear();
+        const main = getActiveMain();
+        const batch = selectVisibleRows(main, maxItems - processedCount);
+        await SLEEP(350);
+        try {
+          const moveSpamToTrash = action === "trash" && /\bin:spam\b/.test(query);
+          if (action === "label" || moveSpamToTrash) {
+            await moveToLabelAction(main, moveSpamToTrash ? "Trash" : destinationLabel);
+          } else {
+            const actionButton = findToolbarActionButton(main, action);
+            if (!actionButton) {
+              throw new Error(`Could not find Gmail's ${action} toolbar button. No action was applied.`);
+            }
+            clickElement(actionButton);
+            if (action === "delete" || action === "trash") {
+              await confirmGmailDialogIfPresent();
+            }
           }
-          // When Gmail reports "1–50 of many", deleting 50 items can still show "1–50 of many".
-          // If Gmail's own confirmation toast fired, treat this pass as succeeded.
-          if (beforeApprox && toastMessage) {
-            break;
-          }
+        } catch (error) {
+          clearSelectedRows(batch.selectedCheckboxes);
+          throw error;
         }
-        await SLEEP(450);
-      }
 
-      passes += 1;
-      if (after.count >= beforeCount && !after.emptyDetected && !(beforeApprox && toastMessage)) {
-        return {
-          ok: false,
-          initialCount: totalBefore,
-          remainingCount: after.count,
-          passes,
-          error: "Gmail did not confirm the count decreased. Please check the Gmail tab directly."
-        };
-      }
+        const result = await waitForActionResult(current);
+        passes += 1;
+        if (!result.confirmed) {
+          clearSelectedRows(batch.selectedCheckboxes);
+          throw new Error("Gmail did not confirm the action. Please check the Gmail tab directly.");
+        }
 
-      // If we clicked "Select all matching conversations" and Gmail confirmed via toast,
-      // give Gmail time to clear asynchronously rather than looping immediately.
-      if (selectedAllMatching && toastMessage && after.count >= beforeCount) {
-        return {
-          ok: true,
-          initialCount: totalBefore,
-          remainingCount: 0,
-          passes,
-          note: toastMessage
-        };
+        processedCount += batch.selectedCount;
+        current = await navigateToSearch(query);
       }
-
-      current = after;
+      return {
+        ok: true,
+        initialCount,
+        remainingCount: current.count,
+        processedCount,
+        passes
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        initialCount,
+        remainingCount: current.count,
+        processedCount,
+        passes,
+        error: error.message
+      };
     }
-
-    return {
-      ok: true,
-      initialCount: totalBefore,
-      remainingCount: current.count,
-      passes
-    };
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -371,7 +425,19 @@
     }
 
     if (message.type === "DELETE_QUERY") {
-      deleteCurrentQuery(message.query, Boolean(message.permanent))
+      actOnCurrentQuery(
+        message.query,
+        message.permanent ? "delete" : "trash",
+        "",
+        message.maxItems
+      )
+        .then((result) => sendResponse({ ok: result.ok, result, error: result.error }))
+        .catch((error) => sendResponse({ ok: false, error: error.message }));
+      return true;
+    }
+
+    if (message.type === "ACT_ON_QUERY") {
+      actOnCurrentQuery(message.query, message.action, message.destinationLabel, message.maxItems)
         .then((result) => sendResponse({ ok: result.ok, result, error: result.error }))
         .catch((error) => sendResponse({ ok: false, error: error.message }));
       return true;

@@ -73,6 +73,14 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
+.header-actions,
+.folder-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -320,6 +328,34 @@ h2 {
   border: 1px solid var(--border);
 }
 
+.target-controls {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.target-action {
+  width: 112px;
+  min-width: 0;
+  padding: 0 4px;
+  font-size: 10px;
+}
+
+.target-age {
+  width: 52px;
+  min-width: 0;
+  padding: 0 4px;
+  text-align: center;
+}
+
+.target-reminder {
+  width: 54px;
+  min-width: 0;
+  padding: 0 3px;
+  font-size: 10px;
+}
+
 /* Form rows */
 .field-row {
   display: flex;
@@ -393,6 +429,27 @@ input[type="date"] {
   flex-shrink: 0;
 }
 
+.query-favorite-controls {
+  margin-top: 6px;
+}
+
+.query-favorite-controls select {
+  flex: 1;
+  min-width: 0;
+}
+
+.onboarding-card {
+  border-color: var(--primary);
+}
+
+.onboarding-card p {
+  margin: 6px 0;
+}
+
+.age-preset-row {
+  margin-bottom: 8px;
+}
+
 .custom-label-list {
   margin-top: 6px;
 }
@@ -407,6 +464,12 @@ input[type="date"] {
 
 .custom-label-remove {
   flex-shrink: 0;
+}
+
+.helper-text {
+  margin: 6px 0;
+  color: var(--muted);
+  font-size: 10.5px;
 }
 
 .advanced-filters {
@@ -595,7 +658,8 @@ button:disabled {
 .breakdown-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .open-link-btn {
