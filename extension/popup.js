@@ -151,6 +151,7 @@ const elements = {
   completionReport: document.querySelector("#completion-report"),
   completionReportText: document.querySelector("#completion-report-text"),
   srAnnouncer: document.querySelector("#sr-announcer"),
+  highContrastToggle: document.querySelector("#high-contrast-toggle"),
   status: document.querySelector("#status"),
   historyList: document.querySelector("#history-list"),
   exportHistory: document.querySelector("#export-history"),
@@ -843,6 +844,8 @@ function syncFormFromSettings() {
   elements.nonTrashAction.value = settings.nonTrashAction;
   elements.deduplicateTargetsToggle.checked = settings.deduplicateTargets;
   elements.readOnlyToggle.checked = settings.readOnlyMode;
+  elements.highContrastToggle.checked = settings.highContrast;
+  document.body.classList.toggle("high-contrast", settings.highContrast);
   elements.dryRunToggle.checked = settings.dryRun;
   elements.excludeStarred.checked = settings.filters.excludeStarred;
   elements.excludeImportant.checked = settings.filters.excludeImportant;
@@ -1943,6 +1946,11 @@ async function init() {
   elements.deduplicateTargetsToggle.addEventListener("change", async () => {
     settings = await saveSettings({ deduplicateTargets: elements.deduplicateTargetsToggle.checked });
     invalidateScan();
+  });
+
+  elements.highContrastToggle.addEventListener("change", async () => {
+    settings = await saveSettings({ highContrast: elements.highContrastToggle.checked });
+    document.body.classList.toggle("high-contrast", settings.highContrast);
   });
 
   elements.readOnlyToggle.addEventListener("change", async () => {
