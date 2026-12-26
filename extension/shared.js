@@ -886,3 +886,13 @@ export const LARGE_CLEANUP_THRESHOLD = 100;
 export function requiresTypedConfirmation(totalCount, threshold = LARGE_CLEANUP_THRESHOLD) {
   return (Number(totalCount) || 0) >= threshold;
 }
+
+export const MAX_SCAN_AGE_MS = 5 * 60 * 1000;
+
+export function isScanFresh(scannedAtIso, nowMs = Date.now(), maxAgeMs = MAX_SCAN_AGE_MS) {
+  const scannedMs = Date.parse(scannedAtIso || "");
+  if (Number.isNaN(scannedMs)) {
+    return false;
+  }
+  return nowMs - scannedMs <= maxAgeMs;
+}

@@ -38,7 +38,8 @@ import {
   parseNestedLabel,
   filterLabelsByQuery,
   LARGE_CLEANUP_THRESHOLD,
-  requiresTypedConfirmation
+  requiresTypedConfirmation,
+  isScanFresh
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -1409,6 +1410,11 @@ async function executeCleanup() {
       `Dry-run complete: actions would apply to ${currentScan.totalDisplay} conversations (nothing changed).`,
       "success"
     );
+    return;
+  }
+
+  if (targets.some((target) => target.action === "delete") && !isScanFresh(currentScan.scannedAt)) {
+    setStatus("This scan preview is older than 5 minutes. Run a fresh scan before deleting permanently.", "error");
     return;
   }
 
