@@ -30,14 +30,17 @@
     }
     const text = rawText.replace(/\s+/g, " ").trim();
 
-    const ofNumber = text.match(/\bof\s+(?:about\s+)?([\d,]+)\b/i);
+    const ofNumber = text.match(/\bof\s+(?:(about|over)\s+)?([\d,]+)(\+)?/i);
     if (ofNumber) {
-      const count = Number.parseInt(ofNumber[1].replace(/,/g, ""), 10);
+      const count = Number.parseInt(ofNumber[2].replace(/,/g, ""), 10);
+      const hasPlus = Boolean(ofNumber[3]);
+      const qualifier = (ofNumber[1] || "").toLowerCase();
+      const approximate = qualifier === "about" || qualifier === "over" || hasPlus;
       if (Number.isFinite(count) && count >= 0) {
         return {
           count,
-          approximate: /\babout\b/i.test(text),
-          display: count.toLocaleString()
+          approximate,
+          display: hasPlus || qualifier === "over" ? `${count.toLocaleString()}+` : count.toLocaleString()
         };
       }
     }

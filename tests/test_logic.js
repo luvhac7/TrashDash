@@ -388,6 +388,24 @@ async function runTests() {
     assertEqual(await getScanProgress(), null, "cleared");
   });
 
+  await test("parseGmailCountText handles 50+ and over-count formats", async () => {
+    assertDeepEqual(
+      parseGmailCountText("1–50 of 50+"),
+      { count: 50, approximate: true, display: "50+" },
+      "50+ range"
+    );
+    assertDeepEqual(
+      parseGmailCountText("1-50 of over 50"),
+      { count: 50, approximate: true, display: "50+" },
+      "over 50 range"
+    );
+    assertDeepEqual(
+      parseGmailCountText("50+"),
+      { count: 50, approximate: true, display: "50+" },
+      "bare 50+"
+    );
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

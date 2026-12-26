@@ -572,15 +572,18 @@ export function parseGmailCountText(rawText) {
   }
   const text = rawText.replace(/\s+/g, " ").trim();
 
-  // "1–50 of about 243" or "1-50 of 1,243"
-  const ofNumber = text.match(/\bof\s+(?:about\s+)?([\d,]+)\b/i);
+  // "1–50 of about 243", "1-50 of 1,243", "1–50 of over 50", or "1–50 of 50+"
+  const ofNumber = text.match(/\bof\s+(?:(about|over)\s+)?([\d,]+)(\+)?/i);
   if (ofNumber) {
-    const count = Number.parseInt(ofNumber[1].replace(/,/g, ""), 10);
+    const count = Number.parseInt(ofNumber[2].replace(/,/g, ""), 10);
+    const hasPlus = Boolean(ofNumber[3]);
+    const qualifier = (ofNumber[1] || "").toLowerCase();
+    const approximate = qualifier === "about" || qualifier === "over" || hasPlus;
     if (Number.isFinite(count) && count >= 0) {
       return {
         count,
-        approximate: /\babout\b/i.test(text),
-        display: count.toLocaleString()
+        approximate,
+        display: hasPlus || qualifier === "over" ? `${count.toLocaleString()}+` : count.toLocaleString()
       };
     }
   }
@@ -589,6 +592,19 @@ export function parseGmailCountText(rawText) {
   const ofMany = text.match(/\d[\d,]*\s*[–-]\s*([\d,]+)\s+of\s+many\b/i);
   if (ofMany) {
     const count = Number.parseInt(ofMany[1].replace(/,/g, ""), 10);
+    if (Number.isFinite(count) && count > 0) {
+      return {
+        count,
+        approximate: true,
+        display: `${count.toLocaleString()}+`
+      };
+    }
+  }
+
+  // Bare "50+" or "100+" labels
+  const barePlus = text.match(/\b(\d[\d,]*)\+/);
+  if (barePlus) {
+    const count = Number.parseInt(barePlus[1].replace(/,/g, ""), 10);
     if (Number.isFinite(count) && count > 0) {
       return {
         count,
