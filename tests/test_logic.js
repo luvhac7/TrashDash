@@ -482,6 +482,19 @@ async function runTests() {
     assert(!isScanFresh("", now), "empty is stale");
   });
 
+  await test("applyPostScanGuard adds a before date guard when missing", async () => {
+    assertEqual(
+      applyPostScanGuard("in:spam older_than:30d", "2026-12-26T12:00:00.000Z"),
+      "in:spam older_than:30d before:2026/12/27",
+      "adds next-day before guard"
+    );
+    assertEqual(
+      applyPostScanGuard("in:spam before:2026/01/01", "2026-12-26T12:00:00.000Z"),
+      "in:spam before:2026/01/01",
+      "preserves explicit before date"
+    );
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

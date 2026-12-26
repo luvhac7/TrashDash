@@ -896,3 +896,18 @@ export function isScanFresh(scannedAtIso, nowMs = Date.now(), maxAgeMs = MAX_SCA
   }
   return nowMs - scannedMs <= maxAgeMs;
 }
+
+export function applyPostScanGuard(query, scannedAtIso) {
+  if (!query || !scannedAtIso) {
+    return query;
+  }
+  const date = new Date(scannedAtIso);
+  if (Number.isNaN(date.getTime()) || /\bbefore:\d{4}\/\d{2}\/\d{2}\b/.test(query)) {
+    return query;
+  }
+  const nextDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1));
+  const y = nextDay.getUTCFullYear();
+  const m = String(nextDay.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(nextDay.getUTCDate()).padStart(2, "0");
+  return `${query} before:${y}/${m}/${d}`;
+}
