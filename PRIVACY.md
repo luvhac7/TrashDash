@@ -37,3 +37,9 @@ You can clear this history at any time from the **History → Clear** button or 
 ## Contact
 
 For privacy questions, open an issue on this repository.
+
+## Additional Local-First Controls
+- **Activity history toggle & retention**: You can disable recording local history or configure a retention window inside the History tab.
+- **Sanitized support report**: Exports only version, schema version, counts, locale, and theme — never email addresses, labels, or search queries.
+- **Offline version comparison**: Manual update checks compare version strings locally with zero network requests.
+- **Privacy diagnostics**: Inspect local storage scope and zero-OAuth status directly in the popup.
