@@ -1175,3 +1175,17 @@ export function isSupportedChromiumBrowser(userAgent = "") {
   const ua = String(userAgent || "");
   return /\b(Chrome|Edg|Brave|Chromium)\//i.test(ua);
 }
+
+export function checkBrowserCompatibility(env = {}) {
+  const hasTabs = Boolean(env.hasTabs);
+  const hasScripting = Boolean(env.hasScripting);
+  const hasStorage = Boolean(env.hasStorage);
+  const missing = [];
+  if (!hasTabs) missing.push("tabs");
+  if (!hasScripting) missing.push("scripting");
+  if (!hasStorage) missing.push("storage");
+  return {
+    compatible: missing.length === 0,
+    missing
+  };
+}
