@@ -132,6 +132,7 @@ export const DEFAULT_SETTINGS = {
   previewTourDismissed: false,
   historyEnabled: true,
   historyRetentionDays: 90,
+  exportFields: ["timestamp", "mode", "status", "totalCount", "folders", "error"],
   filters: { ...DEFAULT_SEARCH_FILTERS },
   nonTrashAction: "trash",
   dryRun: false
@@ -690,6 +691,7 @@ export async function getSettings() {
   merged.previewTourDismissed = Boolean(merged.previewTourDismissed);
   merged.historyEnabled = merged.historyEnabled !== false;
   merged.historyRetentionDays = clampDays(merged.historyRetentionDays);
+  merged.exportFields = normalizeExportFields(merged.exportFields);
   merged.dryRun = Boolean(merged.dryRun);
   return merged;
 }
@@ -748,6 +750,7 @@ export async function saveSettings(partial) {
   next.previewTourDismissed = Boolean(next.previewTourDismissed);
   next.historyEnabled = next.historyEnabled !== false;
   next.historyRetentionDays = clampDays(next.historyRetentionDays);
+  next.exportFields = normalizeExportFields(next.exportFields);
   next.dryRun = Boolean(next.dryRun);
   await chrome.storage.local.set({ settings: next });
   return next;
@@ -1096,4 +1099,14 @@ export function formatHistoryCsv(entries, fields = ["timestamp", "mode", "status
     cols.map((field) => escapeCsvCell(entry?.[field])).join(",")
   );
   return [header, ...rows].join("\n");
+}
+
+export const HISTORY_EXPORT_FIELDS = ["timestamp", "mode", "status", "totalCount", "folders", "destinationLabel", "error"];
+
+export function normalizeExportFields(fields) {
+  if (!Array.isArray(fields)) {
+    return ["timestamp", "mode", "status", "totalCount", "folders", "error"];
+  }
+  const allowed = fields.filter((field) => HISTORY_EXPORT_FIELDS.includes(field));
+  return allowed.length ? [...new Set(allowed)] : ["timestamp", "mode", "status", "totalCount"];
 }

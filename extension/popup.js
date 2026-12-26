@@ -2188,7 +2188,7 @@ async function init() {
 
   elements.exportHistoryCsv.addEventListener("click", async () => {
     const history = await getHistory();
-    const blob = new Blob([formatHistoryCsv(history)], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob([formatHistoryCsv(history, settings.exportFields)], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
