@@ -650,7 +650,7 @@ export function parseGmailCountText(rawText) {
 
 export async function getSettings() {
   const stored = await chrome.storage.local.get("settings");
-  const storedSettings = stored.settings || {};
+  const storedSettings = migrateSettings(stored.settings || {});
   const merged = { ...DEFAULT_SETTINGS, ...storedSettings };
   merged.daysOld = clampDays(merged.daysOld);
   merged.folders = Array.isArray(merged.folders)
@@ -1116,4 +1116,21 @@ export function getHistoryEntryLabel(entry) {
   if (entry?.mode === "dry-run") return "Dry-run (no changes)";
   if (entry?.mode === "scan") return "Scan only";
   return "Cleaned";
+}
+
+export const SETTINGS_SCHEMA_VERSION = 2;
+
+export function migrateSettings(raw) {
+  const obj = raw && typeof raw === "object" ? { ...raw } : {};
+  const version = Number.parseInt(obj.schemaVersion, 10) || 1;
+  if (version < 2) {
+    if (typeof obj.deduplicateTargets === "undefined") {
+      obj.deduplicateTargets = true;
+    }
+    if (typeof obj.historyEnabled === "undefined") {
+      obj.historyEnabled = true;
+    }
+    obj.schemaVersion = 2;
+  }
+  return obj;
 }

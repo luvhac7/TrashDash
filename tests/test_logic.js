@@ -616,6 +616,13 @@ async function runTests() {
     assertEqual(getHistoryEntryLabel({ mode: "direct", status: "success" }), "Cleaned", "cleaned");
   });
 
+  await test("migrateSettings upgrades v1 settings to schema v2", async () => {
+    const migrated = migrateSettings({ daysOld: 60 });
+    assertEqual(migrated.schemaVersion, SETTINGS_SCHEMA_VERSION, "schema upgraded");
+    assertEqual(migrated.deduplicateTargets, true, "default deduplicate set");
+    assertEqual(migrated.historyEnabled, true, "default historyEnabled set");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
