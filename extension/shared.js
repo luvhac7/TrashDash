@@ -1218,3 +1218,9 @@ export function evaluateManualUpdateCheck(currentVersion, latestVersion) {
 export function escapeGmailQueryLiteral(value) {
   return String(value ?? "").replace(/[\\"]/g, "\\$&").replace(/[\u0000-\u001f\u007f]/g, " ").trim();
 }
+
+export function estimateBatchPasses(itemCount, pageSize = 50) {
+  const total = Math.max(0, Math.floor(Number(itemCount) || 0));
+  const size = Math.max(1, Math.floor(Number(pageSize) || 50));
+  return total === 0 ? 0 : Math.ceil(total / size);
+}

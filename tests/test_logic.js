@@ -677,6 +677,13 @@ async function runTests() {
     assertEqual(escapeGmailQueryLiteral('Work "Q1"\\A\nB'), 'Work \\"Q1\\"\\\\A B', "escaped safely");
   });
 
+  await test("estimateBatchPasses computes Gmail page batches accurately", async () => {
+    assertEqual(estimateBatchPasses(0), 0, "zero items");
+    assertEqual(estimateBatchPasses(50), 1, "exact page");
+    assertEqual(estimateBatchPasses(51), 2, "rounds up");
+    assertEqual(estimateBatchPasses(250, 25), 10, "custom page size");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
