@@ -51,7 +51,8 @@ import {
   serializeSettingsExport,
   parseImportedSettings,
   filterHistoryEntries,
-  formatHistoryCsv
+  formatHistoryCsv,
+  getHistoryEntryLabel
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -1708,7 +1709,7 @@ async function renderHistory() {
     badge.className = `history-badge ${
       entry.status === "error" ? "error" : isDry ? "dry" : "success"
     }`;
-    badge.textContent = entry.status === "error" ? "Stopped" : isDry ? "Dry-run" : "Cleaned";
+    badge.textContent = getHistoryEntryLabel(entry);
 
     const time = document.createElement("span");
     time.className = "history-time";
