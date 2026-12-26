@@ -13,7 +13,7 @@ EXT_DIR = os.path.join(ROOT, "extension")
 TEST_FILE = os.path.join(ROOT, "tests", "test_logic.js")
 JSC_PATH = "/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc"
 
-ALLOWED_PERMISSIONS = {"activeTab", "scripting", "storage"}
+ALLOWED_PERMISSIONS = {"activeTab", "scripting", "storage", "clipboardWrite"}
 ALLOWED_HOST_PERMISSIONS = {"https://mail.google.com/*"}
 ALLOWED_URL_PREFIXES = ("https://mail.google.com/",)
 

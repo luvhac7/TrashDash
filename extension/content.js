@@ -295,7 +295,7 @@
     }
   }
 
-  async function applyLabelAction(main, destinationLabel) {
+  async function moveToLabelAction(main, destinationLabel) {
     const toolbarButtons = getVisibleToolbar(main)
       .flatMap((bar) => [...bar.querySelectorAll('div[role="button"], button')])
       .filter(isVisible);
@@ -360,8 +360,9 @@
         const batch = selectVisibleRows(main, maxItems - processedCount);
         await SLEEP(350);
         try {
-          if (action === "label") {
-            await applyLabelAction(main, destinationLabel);
+          const moveSpamToTrash = action === "trash" && /\bin:spam\b/.test(query);
+          if (action === "label" || moveSpamToTrash) {
+            await moveToLabelAction(main, moveSpamToTrash ? "Trash" : destinationLabel);
           } else {
             const actionButton = findToolbarActionButton(main, action);
             if (!actionButton) {

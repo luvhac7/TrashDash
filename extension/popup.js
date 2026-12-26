@@ -4,6 +4,8 @@ import {
   GMAIL_ORIGIN,
   MAX_AGE_PRESETS,
   MAX_CUSTOM_LABELS,
+  MAX_QUERY_FAVORITES,
+  MAX_SAVED_PROFILES,
   TARGET_ACTIONS,
   appendHistory,
   buildCustomLabelQuery,
@@ -14,21 +16,35 @@ import {
   clearHistory,
   formatRelativeDate,
   getGmailBaseUrl,
+  getGmailAccountIndex,
   getHistory,
   getSettings,
   parseGmailAccountLabel,
   saveSettings,
   validateCustomLabel,
+  validateCustomSearchQuery,
   validateSearchFilters
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
+const ONBOARDING_STEPS = [
+  "Choose a Gmail account and the folders or categories to review. Each target can use its own action and age threshold.",
+  "Set a run limit and optional filters, then scan. TrashDash reads Gmail counts and toolbar controls, not message bodies.",
+  "Review the action summary before confirming. Permanent deletion needs a separate per-run opt-in. Shortcuts: Alt+S scans, Alt+G opens Gmail, Alt+H shows history, and Escape closes confirmation."
+];
 
 const elements = {
   tabStatus: document.querySelector("#tab-status"),
   openGmailBtn: document.querySelector("#open-gmail-btn"),
   noTabBanner: document.querySelector("#no-tab-banner"),
   openGmailBannerBtn: document.querySelector("#open-gmail-banner-btn"),
+  onboardingHelp: document.querySelector("#onboarding-help"),
+  onboardingCard: document.querySelector("#onboarding-card"),
+  onboardingHeading: document.querySelector("#onboarding-heading"),
+  onboardingCopy: document.querySelector("#onboarding-copy"),
+  onboardingBack: document.querySelector("#onboarding-back"),
+  onboardingNext: document.querySelector("#onboarding-next"),
+  onboardingSkip: document.querySelector("#onboarding-skip"),
   tabs: [...document.querySelectorAll(".tab")],
   panels: {
     clean: document.querySelector("#panel-clean"),
@@ -38,11 +54,23 @@ const elements = {
   customLabelInput: document.querySelector("#custom-label-input"),
   addCustomLabel: document.querySelector("#add-custom-label"),
   customLabelList: document.querySelector("#custom-label-list"),
+  clearAllTargets: document.querySelector("#clear-all-targets"),
   maxPerRun: document.querySelector("#max-per-run-input"),
   agePresetName: document.querySelector("#age-preset-name-input"),
   saveAgePreset: document.querySelector("#save-age-preset"),
   destinationLabelRow: document.querySelector("#destination-label-row"),
   destinationLabel: document.querySelector("#destination-label-input"),
+  profileSelect: document.querySelector("#profile-select"),
+  profileName: document.querySelector("#profile-name-input"),
+  saveProfile: document.querySelector("#save-profile"),
+  removeProfile: document.querySelector("#remove-profile"),
+  gmailAccount: document.querySelector("#gmail-account-select"),
+  customQuery: document.querySelector("#custom-query-input"),
+  queryFavoriteName: document.querySelector("#query-favorite-name"),
+  saveQueryFavorite: document.querySelector("#save-query-favorite"),
+  queryFavoriteSelect: document.querySelector("#query-favorite-select"),
+  openQueryFavorite: document.querySelector("#open-query-favorite"),
+  removeQueryFavorite: document.querySelector("#remove-query-favorite"),
   advancedFilters: document.querySelector("#advanced-filters"),
   excludeStarred: document.querySelector("#exclude-starred-toggle"),
   excludeImportant: document.querySelector("#exclude-important-toggle"),
@@ -90,10 +118,30 @@ let settings = { ...DEFAULT_SETTINGS };
 let activeGmailTab = null;
 let lastScan = null;
 let busy = false;
+let onboardingStep = 0;
 
 function setStatus(message, tone = "") {
   elements.status.textContent = message;
   elements.status.className = "status" + (tone ? ` ${tone}` : "");
+}
+
+function renderOnboarding() {
+  elements.onboardingHeading.textContent = `Quick start · ${onboardingStep + 1} of ${ONBOARDING_STEPS.length}`;
+  elements.onboardingCopy.textContent = ONBOARDING_STEPS[onboardingStep];
+  elements.onboardingBack.disabled = onboardingStep === 0;
+  elements.onboardingNext.textContent = onboardingStep === ONBOARDING_STEPS.length - 1 ? "Done" : "Next";
+}
+
+function showOnboarding() {
+  onboardingStep = 0;
+  renderOnboarding();
+  elements.onboardingCard.hidden = false;
+  elements.onboardingNext.focus();
+}
+
+async function finishOnboarding() {
+  settings = await saveSettings({ onboardingCompleted: true });
+  elements.onboardingCard.hidden = true;
 }
 
 function setProgress(visible, fraction = 0, text = "") {
@@ -110,15 +158,31 @@ function setBusy(isBusy) {
     (!elements.permanentOptInRow.hidden && !elements.permanentOptIn.checked);
   elements.cancelConfirm.disabled = isBusy;
   elements.selectDefaultFolders.disabled = isBusy;
+  elements.clearAllTargets.disabled = isBusy;
+  elements.onboardingHelp.disabled = isBusy;
+  elements.onboardingBack.disabled = isBusy || onboardingStep === 0;
+  elements.onboardingNext.disabled = isBusy;
+  elements.onboardingSkip.disabled = isBusy;
   updateAgeFilterAvailability();
   elements.maxPerRun.disabled = isBusy;
   elements.agePresetName.disabled = isBusy;
   elements.saveAgePreset.disabled = isBusy;
   elements.nonTrashAction.disabled = isBusy;
   elements.destinationLabel.disabled = isBusy;
+  elements.profileSelect.disabled = isBusy;
+  elements.profileName.disabled = isBusy;
+  elements.saveProfile.disabled = isBusy;
+  elements.removeProfile.disabled = isBusy || !elements.profileSelect.value;
+  elements.gmailAccount.disabled = isBusy;
+  elements.customQuery.disabled = isBusy;
+  elements.queryFavoriteName.disabled = isBusy;
+  elements.saveQueryFavorite.disabled = isBusy;
+  elements.queryFavoriteSelect.disabled = isBusy;
+  elements.openQueryFavorite.disabled = isBusy || !elements.queryFavoriteSelect.value;
+  elements.removeQueryFavorite.disabled = isBusy || !elements.queryFavoriteSelect.value;
   elements.dryRunToggle.disabled = isBusy;
   elements.permanentOptIn.disabled = isBusy;
-  for (const control of document.querySelectorAll(".target-action, .target-age")) {
+  for (const control of document.querySelectorAll(".target-action, .target-age, .target-reminder")) {
     control.disabled = isBusy;
   }
   elements.customLabelInput.disabled = isBusy;
@@ -134,26 +198,53 @@ function setBusy(isBusy) {
   }
 }
 
-async function findGmailTab() {
-  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (activeTab?.url?.startsWith(`${GMAIL_ORIGIN}/`)) {
-    return activeTab;
-  }
-  const gmailTabs = await chrome.tabs.query({ url: `${GMAIL_ORIGIN}/*` });
-  return gmailTabs[0] || null;
-}
-
 async function refreshGmailTabState() {
-  activeGmailTab = await findGmailTab();
+  const gmailTabs = await chrome.tabs.query({ url: `${GMAIL_ORIGIN}/*` });
+  const [currentTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const accounts = [...new Set(
+    gmailTabs.map((tab) => getGmailAccountIndex(tab.url)).filter((index) => index !== null)
+  )].sort((a, b) => Number(a) - Number(b));
+
+  elements.gmailAccount.textContent = "";
+  const autoOption = document.createElement("option");
+  autoOption.value = "auto";
+  autoOption.textContent = "Auto (active tab)";
+  elements.gmailAccount.append(autoOption);
+  for (const account of accounts) {
+    const option = document.createElement("option");
+    option.value = account;
+    option.textContent = `Account #${Number(account) + 1}`;
+    elements.gmailAccount.append(option);
+  }
+  if (settings.gmailAccount !== "auto" && !accounts.includes(settings.gmailAccount)) {
+    const missing = document.createElement("option");
+    missing.value = settings.gmailAccount;
+    missing.textContent = `Account #${Number(settings.gmailAccount) + 1} (not open)`;
+    elements.gmailAccount.append(missing);
+  }
+  elements.gmailAccount.value = settings.gmailAccount;
+
+  if (settings.gmailAccount === "auto") {
+    activeGmailTab = currentTab?.url?.startsWith(`${GMAIL_ORIGIN}/`)
+      ? currentTab
+      : gmailTabs[0] || null;
+  } else {
+    activeGmailTab = gmailTabs.find(
+      (tab) => getGmailAccountIndex(tab.url) === settings.gmailAccount
+    ) || null;
+  }
+
   if (activeGmailTab) {
     elements.tabStatus.textContent = parseGmailAccountLabel(activeGmailTab.url);
     elements.openGmailBtn.hidden = true;
     elements.noTabBanner.hidden = true;
     elements.scanButton.disabled = busy;
   } else {
-    elements.tabStatus.textContent = "No Gmail tab open";
-    elements.openGmailBtn.hidden = false;
-    elements.noTabBanner.hidden = false;
+    elements.tabStatus.textContent = gmailTabs.length > 0
+      ? `Selected Gmail account #${Number(settings.gmailAccount) + 1} is not open`
+      : "No Gmail tab open";
+    elements.openGmailBtn.hidden = gmailTabs.length === 0;
+    elements.noTabBanner.hidden = gmailTabs.length > 0;
     elements.scanButton.disabled = true;
   }
 }
@@ -183,14 +274,28 @@ async function sendToGmailTab(tabId, message) {
   return response;
 }
 
-async function openSearchInGmail(query) {
+async function openSearchInGmail(query, inNewTab = false) {
   const hash = buildGmailSearchHash(query);
   if (activeGmailTab) {
     const url = `${getGmailBaseUrl(activeGmailTab.url)}${hash}`;
-    await chrome.tabs.update(activeGmailTab.id, { url, active: true });
+    if (inNewTab) {
+      await chrome.tabs.create({ url, active: true });
+    } else {
+      await chrome.tabs.update(activeGmailTab.id, { url, active: true });
+    }
   } else {
-    await chrome.tabs.create({ url: `${GMAIL_ORIGIN}/mail/u/0/${hash}`, active: true });
+    const account = settings.gmailAccount === "auto" ? "0" : settings.gmailAccount;
+    await chrome.tabs.create({ url: `${GMAIL_ORIGIN}/mail/u/${account}/${hash}`, active: true });
   }
+}
+
+async function openSelectedGmail() {
+  if (activeGmailTab) {
+    await chrome.tabs.update(activeGmailTab.id, { active: true });
+    return;
+  }
+  const account = settings.gmailAccount === "auto" ? "0" : settings.gmailAccount;
+  await chrome.tabs.create({ url: `${GMAIL_ORIGIN}/mail/u/${account}/`, active: true });
 }
 
 function switchTab(target) {
@@ -240,7 +345,7 @@ function renderFolders() {
 
     const desc = document.createElement("span");
     desc.className = "folder-desc";
-    desc.textContent = folder.description;
+    desc.textContent = `${folder.description}${isReminderDue(folder.id) ? " · reminder due" : ""}`;
 
     textWrap.append(name, desc);
     left.append(checkbox, textWrap);
@@ -308,7 +413,20 @@ function renderTargetControls(targetId, label, permanentOnly = false) {
   age.setAttribute("aria-label", `${label} age threshold in days; blank uses the global threshold`);
   age.addEventListener("change", () => void saveTargetAge(targetId, age.value));
 
-  controls.append(action, age);
+  const reminder = document.createElement("select");
+  reminder.className = "target-reminder";
+  reminder.setAttribute("aria-label", `${label} cleanup reminder interval`);
+  reminder.title = "Show a local reminder when this target is due";
+  for (const [value, text] of [["0", "Off"], ["7", "7d"], ["30", "30d"], ["90", "90d"]]) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = text;
+    reminder.append(option);
+  }
+  reminder.value = String(settings.reminderDays[targetId] || 0);
+  reminder.addEventListener("change", () => void saveTargetReminder(targetId, reminder.value));
+
+  controls.append(action, age, reminder);
   return controls;
 }
 
@@ -349,6 +467,42 @@ async function saveTargetAge(targetId, value) {
   setStatus("");
 }
 
+async function saveTargetReminder(targetId, value) {
+  const reminderDays = { ...settings.reminderDays };
+  if (value === "0") {
+    delete reminderDays[targetId];
+  } else {
+    const days = Number(value);
+    if (![7, 30, 90].includes(days)) {
+      setStatus("Choose a weekly, monthly, quarterly, or disabled reminder.", "error");
+      return;
+    }
+    reminderDays[targetId] = days;
+  }
+  settings = await saveSettings({ reminderDays });
+  renderFolders();
+  setStatus("");
+}
+
+function isReminderDue(targetId) {
+  const interval = settings.reminderDays[targetId];
+  const lastCleaned = settings.lastCleanedAt[targetId];
+  return Boolean(interval && lastCleaned &&
+    Date.now() - Date.parse(lastCleaned) >= interval * 24 * 60 * 60 * 1000);
+}
+
+function showDueReminders() {
+  const due = [
+    ...FOLDERS.filter((folder) => isReminderDue(folder.id)).map((folder) => folder.label),
+    ...settings.customLabels
+      .filter((label) => isReminderDue(`custom:${label}`))
+      .map((label) => label)
+  ];
+  if (due.length > 0) {
+    setStatus(`Cleanup reminder due for: ${due.join(", ")}.`, "");
+  }
+}
+
 function renderCustomLabels() {
   elements.customLabelList.textContent = "";
   if (settings.customLabels.length === 0) {
@@ -372,7 +526,7 @@ function renderCustomLabels() {
     const description = document.createElement("span");
     description.className = "folder-desc";
     const actionId = getTargetAction(`custom:${labelName}`);
-    description.textContent = `Custom Gmail label · ${getActionDisplayName(actionId)}`;
+    description.textContent = `Custom Gmail label · ${getActionDisplayName(actionId)}${isReminderDue(`custom:${labelName}`) ? " · reminder due" : ""}`;
     textWrap.append(name, description);
     left.append(textWrap);
 
@@ -439,6 +593,140 @@ function readSearchFiltersFromForm() {
   });
 }
 
+function renderProfiles() {
+  const selected = elements.profileSelect.value;
+  elements.profileSelect.textContent = "";
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "Choose a profile";
+  elements.profileSelect.append(placeholder);
+  for (const [index, profile] of settings.profiles.entries()) {
+    const option = document.createElement("option");
+    option.value = String(index);
+    option.textContent = profile.name;
+    elements.profileSelect.append(option);
+  }
+  if ([...elements.profileSelect.options].some((option) => option.value === selected)) {
+    elements.profileSelect.value = selected;
+  }
+  elements.removeProfile.disabled = busy || !elements.profileSelect.value;
+}
+
+function renderQueryFavorites() {
+  const selected = elements.queryFavoriteSelect.value;
+  elements.queryFavoriteSelect.textContent = "";
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "Choose a saved search";
+  elements.queryFavoriteSelect.append(placeholder);
+  for (const [index, favorite] of settings.queryFavorites.entries()) {
+    const option = document.createElement("option");
+    option.value = String(index);
+    option.textContent = favorite.name;
+    elements.queryFavoriteSelect.append(option);
+  }
+  if ([...elements.queryFavoriteSelect.options].some((option) => option.value === selected)) {
+    elements.queryFavoriteSelect.value = selected;
+  }
+  elements.openQueryFavorite.disabled = busy || !elements.queryFavoriteSelect.value;
+  elements.removeQueryFavorite.disabled = busy || !elements.queryFavoriteSelect.value;
+}
+
+function createProfileSettings() {
+  return {
+    daysOld: settings.daysOld,
+    folders: [...settings.folders],
+    customLabels: [...settings.customLabels],
+    folderActions: { ...settings.folderActions },
+    customLabelActions: { ...settings.customLabelActions },
+    targetAgeDays: { ...settings.targetAgeDays },
+    agePresets: settings.agePresets.map((preset) => ({ ...preset })),
+    maxPerRun: settings.maxPerRun,
+    destinationLabel: settings.destinationLabel,
+    reminderDays: { ...settings.reminderDays },
+    filters: { ...settings.filters },
+    nonTrashAction: settings.nonTrashAction,
+    dryRun: settings.dryRun
+  };
+}
+
+async function saveCurrentProfile() {
+  const name = elements.profileName.value.trim();
+  if (!name || name.length > 32 || /[\u0000-\u001f\u007f]/.test(name)) {
+    setStatus("Profile name must be 1–32 characters without control characters.", "error");
+    return;
+  }
+  if (settings.profiles.some((profile) => profile.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+    setStatus("A profile with that name already exists.", "error");
+    return;
+  }
+  if (settings.profiles.length >= MAX_SAVED_PROFILES) {
+    setStatus(`You can save up to ${MAX_SAVED_PROFILES} cleanup profiles.`, "error");
+    return;
+  }
+  settings = await saveSettings({
+    profiles: [...settings.profiles, { name, settings: createProfileSettings() }]
+  });
+  elements.profileName.value = "";
+  renderProfiles();
+  elements.profileSelect.value = String(settings.profiles.length - 1);
+  setBusy(busy);
+  setStatus(`Saved cleanup profile “${name}”.`, "success");
+}
+
+async function applySelectedProfile() {
+  const index = Number.parseInt(elements.profileSelect.value, 10);
+  const profile = Number.isInteger(index) ? settings.profiles[index] : null;
+  if (!profile) {
+    setBusy(busy);
+    return;
+  }
+  settings = await saveSettings({
+    ...profile.settings,
+    profiles: settings.profiles
+  });
+  syncFormFromSettings();
+  invalidateScan();
+  setStatus(`Loaded cleanup profile “${profile.name}”.`, "success");
+}
+
+async function saveQueryFavorite() {
+  const name = elements.queryFavoriteName.value.trim();
+  let query;
+  try {
+    query = validateCustomSearchQuery(elements.customQuery.value);
+  } catch (error) {
+    setStatus(error.message, "error");
+    return;
+  }
+  if (!name || name.length > 32 || /[\u0000-\u001f\u007f]/.test(name)) {
+    setStatus("Favorite name must be 1–32 characters without control characters.", "error");
+    return;
+  }
+  if (settings.queryFavorites.some((favorite) => favorite.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+    setStatus("A search favorite with that name already exists.", "error");
+    return;
+  }
+  if (settings.queryFavorites.length >= MAX_QUERY_FAVORITES) {
+    setStatus(`You can save up to ${MAX_QUERY_FAVORITES} search favorites.`, "error");
+    return;
+  }
+  settings = await saveSettings({
+    customSearchQuery: query,
+    queryFavorites: [...settings.queryFavorites, { name, query }]
+  });
+  elements.queryFavoriteName.value = "";
+  renderQueryFavorites();
+  elements.queryFavoriteSelect.value = String(settings.queryFavorites.length - 1);
+  setBusy(busy);
+  setStatus(`Saved Gmail search favorite “${name}”.`, "success");
+}
+
+function getSelectedQueryFavorite() {
+  const index = Number.parseInt(elements.queryFavoriteSelect.value, 10);
+  return Number.isInteger(index) ? settings.queryFavorites[index] || null : null;
+}
+
 async function onSearchFiltersChange() {
   try {
     const filters = readSearchFiltersFromForm();
@@ -454,6 +742,8 @@ async function onSearchFiltersChange() {
 function syncFormFromSettings() {
   renderFolders();
   renderAgePresets();
+  renderProfiles();
+  renderQueryFavorites();
   const daysStr = String(settings.daysOld);
   const savedPresetIndex = settings.agePresets.findIndex((preset) => preset.days === settings.daysOld);
   if (savedPresetIndex >= 0) {
@@ -469,6 +759,7 @@ function syncFormFromSettings() {
   }
   elements.maxPerRun.value = String(settings.maxPerRun);
   elements.destinationLabel.value = settings.destinationLabel;
+  elements.customQuery.value = settings.customSearchQuery;
   elements.nonTrashAction.value = settings.nonTrashAction;
   elements.dryRunToggle.checked = settings.dryRun;
   elements.excludeStarred.checked = settings.filters.excludeStarred;
@@ -583,13 +874,22 @@ function renderScanResults(scan) {
     const openBtn = document.createElement("button");
     openBtn.className = "open-link-btn";
     openBtn.type = "button";
-    openBtn.textContent = "Open";
-    openBtn.title = `Open ${item.label} search in Gmail`;
+    openBtn.textContent = "New tab";
+    openBtn.title = `Open ${item.label} search in a new Gmail tab`;
     openBtn.addEventListener("click", () => {
-      void openSearchInGmail(item.query);
+      void openSearchInGmail(item.query, true);
     });
 
-    right.append(count, openBtn);
+    const copyBtn = document.createElement("button");
+    copyBtn.className = "open-link-btn";
+    copyBtn.type = "button";
+    copyBtn.textContent = "Copy";
+    copyBtn.title = `Copy the generated ${item.label} Gmail query`;
+    copyBtn.addEventListener("click", () => {
+      void copySearchQuery(item.query);
+    });
+
+    right.append(count, openBtn, copyBtn);
     meta.append(label, right);
 
     const track = document.createElement("div");
@@ -610,6 +910,31 @@ function renderScanResults(scan) {
   elements.results.hidden = false;
   elements.confirmCard.hidden = true;
   updateActionButtonLabel();
+}
+
+async function copySearchQuery(query) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(query);
+    } else {
+      const input = document.createElement("textarea");
+      input.value = query;
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.append(input);
+      try {
+        input.select();
+        if (!document.execCommand("copy")) {
+          throw new Error("Clipboard access was denied.");
+        }
+      } finally {
+        input.remove();
+      }
+    }
+    setStatus("Generated Gmail search query copied.", "success");
+  } catch (error) {
+    setStatus(`Could not copy the search query: ${error.message}`, "error");
+  }
 }
 
 async function handleScan() {
@@ -718,6 +1043,7 @@ async function handleScan() {
     lastScan = {
       daysOld: settings.daysOld,
       ageSummary: getAgeSummary(searchFilters, settings.daysOld),
+      accountLabel: parseGmailAccountLabel(activeGmailTab.url),
       items,
       totalCount,
       approximate,
@@ -763,9 +1089,10 @@ function showConfirmDialog() {
   const needsPermanentOptIn = activeItems.some((item) => item.action === "delete");
   elements.permanentOptIn.checked = false;
   elements.permanentOptInRow.hidden = !needsPermanentOptIn;
+  const accountSummary = lastScan.accountLabel.match(/account #\d+/i)?.[0] || "selected Gmail account";
 
   elements.confirmSummary.textContent =
-    `This will process up to ${settings.maxPerRun.toLocaleString()} conversations total: ${parts.join("; ")} in ${activeItems.map((i) => i.label).join(", ")} using your open Gmail tab.`;
+    `This will process up to ${settings.maxPerRun.toLocaleString()} conversations total: ${parts.join("; ")} in ${activeItems.map((i) => i.label).join(", ")} using ${accountSummary}.`;
 
   if (needsPermanentOptIn) {
     elements.confirmWarning.textContent = "Permanent deletions bypass Trash and cannot be undone.";
@@ -804,7 +1131,7 @@ async function executeCleanup() {
         counts[target.action] = (counts[target.action] || 0) + target.count;
         return counts;
       }, {}),
-      destinationLabel: settings.destinationLabel,
+      destinationLabel: targets.some((target) => target.action === "label") ? settings.destinationLabel : "",
       deletedCount: targets.filter((t) => t.action === "delete").reduce((s, t) => s + t.count, 0),
       trashedCount: targets.filter((t) => t.action === "trash").reduce((s, t) => s + t.count, 0),
       totalCount: currentScan.totalCount
@@ -865,8 +1192,11 @@ async function executeCleanup() {
           (i + 1 < targets.length || Number(response.result?.remainingCount) > 0)) {
         limitReached = true;
       }
-      if (processedCount > 0 || response.ok) {
+      if (processedCount > 0) {
         completedTargets.push(target.label);
+        const lastCleanedAt = { ...settings.lastCleanedAt, [target.id]: new Date().toISOString() };
+        settings = await saveSettings({ lastCleanedAt });
+        renderFolders();
       }
       if (!response.ok) {
         throw new Error(response.error || `Could not clean ${target.label}.`);
@@ -886,7 +1216,7 @@ async function executeCleanup() {
       ageSummary: currentScan.ageSummary,
       folders: completedTargets,
       actionCounts: actionTotals,
-      destinationLabel: settings.destinationLabel,
+      destinationLabel: actionTotals.label ? settings.destinationLabel : "",
       deletedCount: deletedTotal,
       trashedCount: trashedTotal,
       totalCount: totalProcessed
@@ -923,7 +1253,7 @@ async function executeCleanup() {
       ageSummary: currentScan.ageSummary,
       folders: completedTargets,
       actionCounts: actionTotals,
-      destinationLabel: settings.destinationLabel,
+      destinationLabel: actionTotals.label ? settings.destinationLabel : "",
       deletedCount: actionTotals.delete || 0,
       trashedCount: actionTotals.trash || 0,
       totalCount: Object.values(actionTotals).reduce((sum, count) => sum + count, 0),
@@ -1009,13 +1339,36 @@ async function init() {
   settings = await getSettings();
   syncFormFromSettings();
   await refreshGmailTabState();
+  showDueReminders();
+  if (!settings.onboardingCompleted) {
+    showOnboarding();
+  }
   void renderHistory();
 
   elements.openGmailBtn.addEventListener("click", () => {
-    void chrome.tabs.create({ url: `${GMAIL_ORIGIN}/mail/u/0/`, active: true });
+    void openSelectedGmail();
   });
   elements.openGmailBannerBtn.addEventListener("click", () => {
-    void chrome.tabs.create({ url: `${GMAIL_ORIGIN}/mail/u/0/`, active: true });
+    void openSelectedGmail();
+  });
+  elements.onboardingHelp.addEventListener("click", () => {
+    switchTab("clean");
+    showOnboarding();
+  });
+  elements.onboardingBack.addEventListener("click", () => {
+    onboardingStep = Math.max(0, onboardingStep - 1);
+    renderOnboarding();
+  });
+  elements.onboardingNext.addEventListener("click", () => {
+    if (onboardingStep < ONBOARDING_STEPS.length - 1) {
+      onboardingStep += 1;
+      renderOnboarding();
+    } else {
+      void finishOnboarding().catch((error) => setStatus(error.message, "error"));
+    }
+  });
+  elements.onboardingSkip.addEventListener("click", () => {
+    void finishOnboarding().catch((error) => setStatus(error.message, "error"));
   });
 
   elements.tabs.forEach((tab) => {
@@ -1030,6 +1383,12 @@ async function init() {
     invalidateScan();
     renderFolders();
   });
+  elements.clearAllTargets.addEventListener("click", async () => {
+    settings = await saveSettings({ folders: [], customLabels: [] });
+    invalidateScan();
+    renderFolders();
+    setStatus("All folder and custom-label targets cleared.", "success");
+  });
 
   elements.addCustomLabel.addEventListener("click", () => void addCustomLabel());
   elements.customLabelInput.addEventListener("keydown", (event) => {
@@ -1039,9 +1398,88 @@ async function init() {
     }
   });
 
-  for (const control of elements.advancedFilters.querySelectorAll("input, select")) {
+  for (const control of elements.advancedFilters.querySelectorAll(
+    "#exclude-starred-toggle, #exclude-important-toggle, #after-date-input, #before-date-input, #sender-filter-input, #min-size-input, #max-size-input, #has-attachment-toggle, #read-state-select, #automated-only-toggle, #exclude-calendar-toggle"
+  )) {
     control.addEventListener("change", () => void onSearchFiltersChange());
   }
+
+  elements.gmailAccount.addEventListener("change", async () => {
+    settings = await saveSettings({ gmailAccount: elements.gmailAccount.value });
+    await refreshGmailTabState();
+    invalidateScan();
+    setStatus("");
+  });
+
+  elements.profileSelect.addEventListener("change", () => void applySelectedProfile());
+  elements.saveProfile.addEventListener("click", () => void saveCurrentProfile());
+  elements.profileName.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void saveCurrentProfile();
+    }
+  });
+  elements.removeProfile.addEventListener("click", async () => {
+    const index = Number.parseInt(elements.profileSelect.value, 10);
+    if (!Number.isInteger(index) || !settings.profiles[index]) {
+      return;
+    }
+    const name = settings.profiles[index].name;
+    settings = await saveSettings({
+      profiles: settings.profiles.filter((_, profileIndex) => profileIndex !== index)
+    });
+    renderProfiles();
+    elements.profileSelect.value = "";
+    setBusy(busy);
+    setStatus(`Removed cleanup profile “${name}”.`, "success");
+  });
+
+  elements.customQuery.addEventListener("change", async () => {
+    try {
+      const query = elements.customQuery.value.trim()
+        ? validateCustomSearchQuery(elements.customQuery.value)
+        : "";
+      settings = await saveSettings({ customSearchQuery: query });
+      elements.customQuery.value = query;
+      setStatus("");
+    } catch (error) {
+      setStatus(error.message, "error");
+      elements.customQuery.value = settings.customSearchQuery;
+    }
+  });
+  elements.saveQueryFavorite.addEventListener("click", () => void saveQueryFavorite());
+  elements.queryFavoriteName.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void saveQueryFavorite();
+    }
+  });
+  elements.queryFavoriteSelect.addEventListener("change", async () => {
+    const favorite = getSelectedQueryFavorite();
+    elements.customQuery.value = favorite?.query || "";
+    settings = await saveSettings({ customSearchQuery: elements.customQuery.value });
+    setBusy(busy);
+  });
+  elements.openQueryFavorite.addEventListener("click", () => {
+    const favorite = getSelectedQueryFavorite();
+    if (favorite) {
+      void openSearchInGmail(favorite.query, true);
+    }
+  });
+  elements.removeQueryFavorite.addEventListener("click", async () => {
+    const index = Number.parseInt(elements.queryFavoriteSelect.value, 10);
+    if (!Number.isInteger(index) || !settings.queryFavorites[index]) {
+      return;
+    }
+    const name = settings.queryFavorites[index].name;
+    settings = await saveSettings({
+      queryFavorites: settings.queryFavorites.filter((_, favoriteIndex) => favoriteIndex !== index)
+    });
+    renderQueryFavorites();
+    elements.queryFavoriteSelect.value = "";
+    setBusy(busy);
+    setStatus(`Removed Gmail search favorite “${name}”.`, "success");
+  });
 
   elements.ageSelect.addEventListener("change", async () => {
     if (elements.ageSelect.value === "custom") {
@@ -1149,6 +1587,33 @@ async function init() {
     updateActionButtonLabel();
   });
   elements.confirmCleanup.addEventListener("click", () => void executeCleanup());
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !elements.confirmCard.hidden) {
+      event.preventDefault();
+      elements.cancelConfirm.click();
+      return;
+    }
+    if (!event.altKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
+    if (!elements.onboardingCard.hidden) {
+      return;
+    }
+    const tagName = document.activeElement?.tagName;
+    if (["INPUT", "TEXTAREA", "SELECT"].includes(tagName) || document.activeElement?.isContentEditable) {
+      return;
+    }
+    if (event.code === "KeyS") {
+      event.preventDefault();
+      elements.scanButton.click();
+    } else if (event.code === "KeyG") {
+      event.preventDefault();
+      void openSelectedGmail();
+    } else if (event.code === "KeyH") {
+      event.preventDefault();
+      switchTab("history");
+    }
+  });
 
   elements.exportHistory.addEventListener("click", async () => {
     const history = await getHistory();
