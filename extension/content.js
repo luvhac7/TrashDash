@@ -381,7 +381,11 @@
           throw error;
         }
 
-        const result = await waitForActionResult(current);
+        let result = await waitForActionResult(current);
+        if (!result.confirmed && !readActionToast()) {
+          await SLEEP(600);
+          result = await waitForActionResult(current);
+        }
         passes += 1;
         if (!result.confirmed) {
           clearSelectedRows(batch.selectedCheckboxes);
