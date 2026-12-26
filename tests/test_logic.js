@@ -762,6 +762,29 @@ async function runTests() {
     assertDeepEqual(stats, { totalRuns: 4, dryRuns: 1, scanOnly: 1, errors: 1, totalConversations: 15 }, "accurate totals");
   });
 
+  await test("deduplicateHistoryEntries removes duplicate IDs while preserving order", async () => {
+    const out = deduplicateHistoryEntries([{ id: "a" }, { id: "b" }, { id: "a" }, { timestamp: "no-id" }]);
+    assertEqual(out.length, 3, "deduped");
+    assertEqual(out[0].id, "a", "order kept");
+  });
+
+  await test("formatDurationMs formats milliseconds and seconds cleanly", async () => {
+    assertEqual(formatDurationMs(420), "420 ms", "sub-second");
+    assertEqual(formatDurationMs(2350), "2.4s", "seconds");
+    assertEqual(formatDurationMs(-5), "0 ms", "negative clamped");
+  });
+
+  await test("supportsClipboardApi detects clipboard writeText availability", async () => {
+    assert(supportsClipboardApi({ clipboard: { writeText() {} } }), "supported");
+    assert(!supportsClipboardApi({}), "missing clipboard");
+    assert(!supportsClipboardApi(null), "null safe");
+  });
+
+  await test("parseVersionTag parses semver tags and rejects invalid strings", async () => {
+    assertDeepEqual(parseVersionTag("v2.3.1-beta.1"), { major: 2, minor: 3, patch: 1, prerelease: "beta.1" }, "prerelease");
+    assertEqual(parseVersionTag("not-a-version"), null, "invalid returns null");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

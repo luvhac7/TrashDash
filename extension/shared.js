@@ -1312,3 +1312,41 @@ export function getHistoryStats(entries) {
   }
   return { totalRuns: list.length, dryRuns, scanOnly, errors, totalConversations };
 }
+
+export function deduplicateHistoryEntries(entries) {
+  const seen = new Set();
+  const result = [];
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    const key = entry?.id ? String(entry.id) : null;
+    if (key && seen.has(key)) {
+      continue;
+    }
+    if (key) seen.add(key);
+    result.push(entry);
+  }
+  return result;
+}
+
+export function formatDurationMs(ms) {
+  const value = Math.max(0, Math.round(Number(ms) || 0));
+  if (value < 1000) return `${value} ms`;
+  const seconds = (value / 1000).toFixed(1);
+  return `${seconds}s`;
+}
+
+export function supportsClipboardApi(navObj = typeof navigator !== "undefined" ? navigator : null) {
+  return Boolean(navObj?.clipboard && typeof navObj.clipboard.writeText === "function");
+}
+
+export function parseVersionTag(tag) {
+  const match = String(tag ?? "").trim().match(/^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/);
+  if (!match) {
+    return null;
+  }
+  return {
+    major: Number.parseInt(match[1], 10),
+    minor: Number.parseInt(match[2], 10),
+    patch: Number.parseInt(match[3], 10),
+    prerelease: match[4] || ""
+  };
+}
