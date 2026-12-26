@@ -939,3 +939,16 @@ export function formatDryRunSummary(items) {
   const parts = Object.entries(byAction).map(([action, count]) => `${count.toLocaleString()} ${action}`);
   return `Dry-run simulation (no changes made): ${parts.join(", ")} across ${active.length} target(s).`;
 }
+
+export function buildCompletionReport({ actionTotals = {}, completedTargets = [], partialFailures = [], limitReached = false }) {
+  const totalProcessed = Object.values(actionTotals).reduce((sum, count) => sum + (Number(count) || 0), 0);
+  return {
+    totalProcessed,
+    completedCount: completedTargets.length,
+    failureCount: partialFailures.length,
+    limitReached: Boolean(limitReached),
+    headline: `Processed ${totalProcessed.toLocaleString()} conversation(s) across ${completedTargets.length} folder(s)` +
+      (partialFailures.length ? ` with ${partialFailures.length} failure(s)` : "") +
+      (limitReached ? " (run limit reached)" : "") + "."
+  };
+}
