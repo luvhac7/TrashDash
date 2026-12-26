@@ -469,6 +469,12 @@ async function runTests() {
     assert(!isTransientUiFailure("Invalid label name"), "non-transient");
   });
 
+  await test("requiresTypedConfirmation triggers at threshold", async () => {
+    assert(!requiresTypedConfirmation(99), "below threshold");
+    assert(requiresTypedConfirmation(100), "at threshold");
+    assert(requiresTypedConfirmation(500), "above threshold");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
