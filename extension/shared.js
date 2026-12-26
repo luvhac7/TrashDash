@@ -130,6 +130,7 @@ export const DEFAULT_SETTINGS = {
   lastActiveTab: "clean",
   desktopNotifications: false,
   previewTourDismissed: false,
+  historyEnabled: true,
   filters: { ...DEFAULT_SEARCH_FILTERS },
   nonTrashAction: "trash",
   dryRun: false
@@ -686,6 +687,7 @@ export async function getSettings() {
   merged.lastActiveTab = merged.lastActiveTab === "history" ? "history" : "clean";
   merged.desktopNotifications = Boolean(merged.desktopNotifications);
   merged.previewTourDismissed = Boolean(merged.previewTourDismissed);
+  merged.historyEnabled = merged.historyEnabled !== false;
   merged.dryRun = Boolean(merged.dryRun);
   return merged;
 }
@@ -742,6 +744,7 @@ export async function saveSettings(partial) {
   next.lastActiveTab = next.lastActiveTab === "history" ? "history" : "clean";
   next.desktopNotifications = Boolean(next.desktopNotifications);
   next.previewTourDismissed = Boolean(next.previewTourDismissed);
+  next.historyEnabled = next.historyEnabled !== false;
   next.dryRun = Boolean(next.dryRun);
   await chrome.storage.local.set({ settings: next });
   return next;
@@ -753,6 +756,10 @@ export async function getHistory() {
 }
 
 export async function appendHistory(entry) {
+  const currentSettings = await getSettings();
+  if (currentSettings.historyEnabled === false) {
+    return getHistory();
+  }
   const current = await getHistory();
   const next = [entry, ...current].slice(0, MAX_HISTORY_ITEMS);
   await chrome.storage.local.set({ history: next });
