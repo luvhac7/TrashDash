@@ -373,6 +373,13 @@
         <label>Theme <select id="theme-select" aria-label="Color theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
         <label>Language <select id="locale-select" aria-label="Interface language"><option value="en">English</option><option value="es">Español</option><option value="ar">العربية</option></select></label>
       </div>
+      <details class="diagnostics-drawer">
+        <summary>Local tools &amp; diagnostics</summary>
+        <div class="diagnostics-actions">
+          <button id="run-diagnostics-btn" class="btn-secondary btn-sm" type="button">Privacy diagnostics</button>
+        </div>
+        <pre id="diagnostics-output" class="diagnostics-output" hidden></pre>
+      </details>
       <footer class="footer">
         No Google Cloud setup or login needed. Message bodies are never read.
       </footer>
