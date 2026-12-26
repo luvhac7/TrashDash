@@ -414,6 +414,11 @@ async function runTests() {
     );
   });
 
+  await test("classifyTabError maps timeout and disconnect errors clearly", async () => {
+    assert(classifyTabError(new Error("request timed out")).includes("Keep the Gmail tab open"), "timeout message");
+    assert(classifyTabError(new Error("Receiving end does not exist")).includes("Refresh Gmail"), "disconnect message");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

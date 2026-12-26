@@ -31,7 +31,9 @@ import {
   getScanProgress,
   saveScanProgress,
   clearScanProgress,
-  formatPartialFailureReport
+  formatPartialFailureReport,
+  GMAIL_MESSAGE_TIMEOUT_MS,
+  classifyTabError
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -288,13 +290,25 @@ async function ensureContentScript(tabId) {
   });
 }
 
-async function sendToGmailTab(tabId, message) {
+async function sendToGmailTab(tabId, message, timeoutMs = GMAIL_MESSAGE_TIMEOUT_MS) {
   await ensureContentScript(tabId);
-  const response = await chrome.tabs.sendMessage(tabId, message);
-  if (!response) {
-    throw new Error("No response from Gmail tab. Try refreshing Gmail and scanning again.");
+  let timer;
+  try {
+    const response = await Promise.race([
+      chrome.tabs.sendMessage(tabId, message),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Gmail tab request timed out.")), timeoutMs);
+      })
+    ]);
+    if (!response) {
+      throw new Error("No response from Gmail tab. Try refreshing Gmail and scanning again.");
+    }
+    return response;
+  } catch (error) {
+    throw new Error(classifyTabError(error));
+  } finally {
+    clearTimeout(timer);
   }
-  return response;
 }
 
 async function openSearchInGmail(query, inNewTab = false) {
