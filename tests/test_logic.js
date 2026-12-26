@@ -526,6 +526,11 @@ async function runTests() {
     assert(report.headline.includes("14") && report.headline.includes("run limit reached"), "headline");
   });
 
+  await test("translateUi returns localized strings with English fallback", async () => {
+    assertEqual(translateUi("historyTab", "es"), "Historial", "spanish");
+    assertEqual(translateUi("cleanTab", "xx"), "Clean", "fallback to en");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
