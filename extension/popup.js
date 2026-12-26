@@ -2294,10 +2294,22 @@ async function init() {
     }
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !elements.confirmCard.hidden) {
-      event.preventDefault();
-      elements.cancelConfirm.click();
-      return;
+    if (event.key === "Escape") {
+      if (!elements.confirmCard.hidden) {
+        event.preventDefault();
+        elements.cancelConfirm.click();
+        return;
+      }
+      if (!elements.clearHistoryConfirm.hidden) {
+        event.preventDefault();
+        elements.cancelClearHistory.click();
+        return;
+      }
+      if (!elements.onboardingCard.hidden) {
+        event.preventDefault();
+        elements.onboardingSkip.click();
+        return;
+      }
     }
     if (!event.altKey || event.ctrlKey || event.metaKey) {
       return;
