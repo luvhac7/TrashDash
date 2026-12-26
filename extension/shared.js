@@ -131,6 +131,7 @@ export const DEFAULT_SETTINGS = {
   desktopNotifications: false,
   previewTourDismissed: false,
   historyEnabled: true,
+  recordScanHistory: false,
   historyRetentionDays: 90,
   exportFields: ["timestamp", "mode", "status", "totalCount", "folders", "error"],
   filters: { ...DEFAULT_SEARCH_FILTERS },
@@ -690,6 +691,7 @@ export async function getSettings() {
   merged.desktopNotifications = Boolean(merged.desktopNotifications);
   merged.previewTourDismissed = Boolean(merged.previewTourDismissed);
   merged.historyEnabled = merged.historyEnabled !== false;
+  merged.recordScanHistory = Boolean(merged.recordScanHistory);
   merged.historyRetentionDays = clampDays(merged.historyRetentionDays);
   merged.exportFields = normalizeExportFields(merged.exportFields);
   merged.dryRun = Boolean(merged.dryRun);
@@ -749,6 +751,7 @@ export async function saveSettings(partial) {
   next.desktopNotifications = Boolean(next.desktopNotifications);
   next.previewTourDismissed = Boolean(next.previewTourDismissed);
   next.historyEnabled = next.historyEnabled !== false;
+  next.recordScanHistory = Boolean(next.recordScanHistory);
   next.historyRetentionDays = clampDays(next.historyRetentionDays);
   next.exportFields = normalizeExportFields(next.exportFields);
   next.dryRun = Boolean(next.dryRun);
