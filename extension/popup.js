@@ -50,7 +50,8 @@ import {
   formatBadgeCount,
   serializeSettingsExport,
   parseImportedSettings,
-  filterHistoryEntries
+  filterHistoryEntries,
+  formatHistoryCsv
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -177,6 +178,7 @@ const elements = {
   historyStatusFilter: document.querySelector("#history-status-filter"),
   historyList: document.querySelector("#history-list"),
   exportHistory: document.querySelector("#export-history"),
+  exportHistoryCsv: document.querySelector("#export-history-csv"),
   clearHistory: document.querySelector("#clear-history")
 };
 
@@ -2182,6 +2184,17 @@ async function init() {
   elements.historyStatusFilter.addEventListener("change", () => void renderHistory());
   elements.historyEnabledToggle.addEventListener("change", async () => {
     settings = await saveSettings({ historyEnabled: elements.historyEnabledToggle.checked });
+  });
+
+  elements.exportHistoryCsv.addEventListener("click", async () => {
+    const history = await getHistory();
+    const blob = new Blob([formatHistoryCsv(history)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "trashdash-history.csv";
+    link.click();
+    URL.revokeObjectURL(url);
   });
 
   elements.clearHistory.addEventListener("click", async () => {
