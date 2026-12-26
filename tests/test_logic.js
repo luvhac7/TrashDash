@@ -631,6 +631,19 @@ async function runTests() {
     assertEqual(diag.storageScope, "chrome.storage.local", "local storage");
   });
 
+  await test("buildSanitizedSupportReport excludes emails, labels, and queries", async () => {
+    const report = buildSanitizedSupportReport(
+      { folders: ["spam"], customLabels: ["SecretClient"], customSearchQuery: "from:boss@example.com", locale: "en", theme: "dark" },
+      [{ error: "private" }],
+      "2.3.0"
+    );
+    const json = JSON.stringify(report);
+    assert(!json.includes("SecretClient"), "label stripped");
+    assert(!json.includes("boss@example.com"), "email stripped");
+    assertEqual(report.customLabelCount, 1, "counts preserved");
+    assertEqual(report.historyCount, 1, "history count preserved");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
