@@ -1177,7 +1177,11 @@ async function continueScan(progress, retryFailures = false) {
     while (progress.nextIndex < progress.targets.length && !scanCancelled) {
       const index = progress.nextIndex;
       const target = progress.targets[index];
-      setProgress(true, 0.05 + (index / progress.targets.length) * 0.9, `Scanning ${target.label}…`);
+      setProgress(
+        true,
+        0.05 + (index / progress.targets.length) * 0.9,
+        `Scanning ${target.label} (${index + 1} of ${progress.targets.length})…`
+      );
       await persistScanProgress(progress);
       try {
         const response = await sendToGmailTab(activeGmailTab.id, {
@@ -1254,7 +1258,8 @@ async function retryFailedTargets(progress, singleTargetId) {
     if (scanCancelled) {
       break;
     }
-    setProgress(true, 0.95, `Retrying ${target.label}…`);
+    const pos = targets.indexOf(target) + 1;
+    setProgress(true, 0.95, `Retrying ${target.label} (${pos} of ${targets.length})…`);
     try {
       const response = await sendToGmailTab(activeGmailTab.id, {
         type: "SCAN_QUERY",
