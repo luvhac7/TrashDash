@@ -673,6 +673,10 @@ async function runTests() {
     assertEqual(evaluateManualUpdateCheck("2.3.0", "2.4.0").updateAvailable, true, "update available");
   });
 
+  await test("escapeGmailQueryLiteral escapes quotes, backslashes, and control chars", async () => {
+    assertEqual(escapeGmailQueryLiteral('Work "Q1"\\A\nB'), 'Work \\"Q1\\"\\\\A B', "escaped safely");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
