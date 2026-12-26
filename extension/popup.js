@@ -23,7 +23,8 @@ import {
   saveSettings,
   validateCustomLabel,
   validateCustomSearchQuery,
-  validateSearchFilters
+  validateSearchFilters,
+  explainResultPrecision
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -97,6 +98,7 @@ const elements = {
   results: document.querySelector("#results"),
   resultsAgePill: document.querySelector("#results-age-pill"),
   breakdownList: document.querySelector("#breakdown-list"),
+  approxExplanation: document.querySelector("#approx-explanation"),
   totalCount: document.querySelector("#total-count"),
   approxNote: document.querySelector("#approx-note"),
   runLimitNote: document.querySelector("#run-limit-note"),
@@ -904,7 +906,10 @@ function renderScanResults(scan) {
   }
 
   elements.totalCount.textContent = scan.totalDisplay;
-  elements.approxNote.hidden = !scan.approximate;
+  elements.approxNote.hidden = false;
+  elements.approxNote.textContent = scan.approximate ? "Estimated" : "Exact";
+  elements.approxExplanation.hidden = false;
+  elements.approxExplanation.textContent = explainResultPrecision(scan.approximate);
   elements.runLimitNote.textContent =
     `One run is limited to ${settings.maxPerRun.toLocaleString()} conversations across all selected targets.`;
   elements.results.hidden = false;

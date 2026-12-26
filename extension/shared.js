@@ -711,3 +711,9 @@ export function formatRelativeDate(iso) {
     minute: "2-digit"
   });
 }
+
+export function explainResultPrecision(approximate) {
+  return approximate
+    ? "Counts marked with + are estimates: Gmail reports “of many” or “about”, so the total may be larger."
+    : "Exact count reported directly by Gmail for the current search query.";
+}
