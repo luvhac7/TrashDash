@@ -214,9 +214,9 @@
     }
 
     const patterns = {
-      trash: (label) => /^delete$/i.test(label) || /\bmove to trash\b/i.test(label),
-      archive: (label) => /^archive$/i.test(label),
-      "mark-read": (label) => /^mark as read$/i.test(label)
+      trash: (label) => /^(delete|eliminar|supprimer|löschen|bin)$/i.test(label) || /\bmove to trash\b/i.test(label),
+      archive: (label) => /^(archive|archivar|archiver|archivieren)$/i.test(label),
+      "mark-read": (label) => /^(mark as read|marcar como leído|marquer comme lu|als gelesen markieren)$/i.test(label)
     };
     const matches = patterns[action];
     return matches
@@ -432,6 +432,21 @@
 
     if (message.type === "PING") {
       sendResponse({ ok: true });
+      return false;
+    }
+
+    if (message.type === "CHECK_LAYOUT") {
+      const main = getActiveMain();
+      const toolbars = getVisibleToolbar(main);
+      const selectAll = findSelectAllCheckbox(main);
+      sendResponse({
+        ok: true,
+        layout: {
+          hasMain: main !== document,
+          hasToolbar: toolbars.length > 0,
+          hasSelectAll: Boolean(selectAll)
+        }
+      });
       return false;
     }
 
