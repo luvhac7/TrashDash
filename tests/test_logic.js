@@ -631,6 +631,48 @@ async function runTests() {
     assertEqual(diag.storageScope, "chrome.storage.local", "local storage");
   });
 
+  await test("buildSanitizedSupportReport excludes emails, labels, and queries", async () => {
+    const report = buildSanitizedSupportReport(
+      { folders: ["spam"], customLabels: ["SecretClient"], customSearchQuery: "from:boss@example.com", locale: "en", theme: "dark" },
+      [{ error: "private" }],
+      "2.3.0"
+    );
+    const json = JSON.stringify(report);
+    assert(!json.includes("SecretClient"), "label stripped");
+    assert(!json.includes("boss@example.com"), "email stripped");
+    assertEqual(report.customLabelCount, 1, "counts preserved");
+    assertEqual(report.historyCount, 1, "history count preserved");
+  });
+
+  await test("isAccountSessionMismatch blocks actions when Gmail account switches", async () => {
+    assert(
+      isAccountSessionMismatch("Gmail tab connected (account #1)", "https://mail.google.com/mail/u/2/#inbox"),
+      "mismatch detected"
+    );
+    assert(
+      !isAccountSessionMismatch("Gmail tab connected (account #2)", "https://mail.google.com/mail/u/1/#inbox"),
+      "matching account passes"
+    );
+  });
+
+  await test("isSupportedChromiumBrowser recognizes Chrome and Edge", async () => {
+    assert(isSupportedChromiumBrowser("Mozilla/5.0 Chrome/130.0.0.0 Edg/130.0.0.0"), "Edge supported");
+    assert(isSupportedChromiumBrowser("Mozilla/5.0 Chrome/130.0.0.0 Safari/537.36"), "Chrome supported");
+    assert(!isSupportedChromiumBrowser("Mozilla/5.0 Firefox/130.0"), "Firefox flagged");
+  });
+
+  await test("checkBrowserCompatibility reports missing extension APIs", async () => {
+    assertDeepEqual(checkBrowserCompatibility({ hasTabs: true, hasScripting: true, hasStorage: true }), { compatible: true, missing: [] }, "all present");
+    assertDeepEqual(checkBrowserCompatibility({ hasTabs: true, hasScripting: false, hasStorage: true }), { compatible: false, missing: ["scripting"] }, "missing scripting");
+  });
+
+  await test("compareVersions and evaluateManualUpdateCheck compare semver offline", async () => {
+    assertEqual(compareVersions("2.3.0", "2.4.0"), -1, "older detected");
+    assertEqual(compareVersions("2.3.0", "2.3.0"), 0, "equal");
+    assertEqual(compareVersions("3.0.0", "2.9.9"), 1, "newer");
+    assertEqual(evaluateManualUpdateCheck("2.3.0", "2.4.0").updateAvailable, true, "update available");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
