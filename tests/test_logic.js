@@ -537,6 +537,12 @@ async function runTests() {
     assertEqual(getLocaleDirection("en"), "ltr", "English is LTR");
   });
 
+  await test("formatBadgeCount caps large counts for toolbar badge", async () => {
+    assertEqual(formatBadgeCount(0), "", "zero clears badge");
+    assertEqual(formatBadgeCount(42), "42", "small count");
+    assertEqual(formatBadgeCount(2500), "999+", "capped count");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
