@@ -140,6 +140,7 @@ const elements = {
   permanentOptIn: document.querySelector("#permanent-optin"),
   cancelConfirm: document.querySelector("#cancel-confirm"),
   confirmCleanup: document.querySelector("#confirm-cleanup"),
+  undoTrashBtn: document.querySelector("#undo-trash-btn"),
   status: document.querySelector("#status"),
   historyList: document.querySelector("#history-list"),
   exportHistory: document.querySelector("#export-history"),
@@ -1547,6 +1548,7 @@ async function executeCleanup() {
     }
     if (trashedTotal > 0) {
       summary.push(`${trashedTotal.toLocaleString()} moved to Trash`);
+      elements.undoTrashBtn.hidden = false;
     }
     for (const [action, count] of Object.entries(actionTotals)) {
       if (action === "delete" || action === "trash" || count <= 0) {
@@ -1940,6 +1942,18 @@ async function init() {
     updateActionButtonLabel();
   });
   elements.confirmCleanup.addEventListener("click", () => void executeCleanup());
+  elements.undoTrashBtn.addEventListener("click", async () => {
+    if (!activeGmailTab) {
+      return;
+    }
+    try {
+      const res = await sendToGmailTab(activeGmailTab.id, { type: "UNDO_LAST_ACTION" });
+      elements.undoTrashBtn.hidden = true;
+      setStatus(res.ok ? "Triggered Gmail Undo for the last move." : res.error, res.ok ? "success" : "error");
+    } catch (error) {
+      setStatus(error.message, "error");
+    }
+  });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !elements.confirmCard.hidden) {
       event.preventDefault();

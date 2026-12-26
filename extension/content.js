@@ -454,6 +454,19 @@
       return true;
     }
 
+    if (message.type === "UNDO_LAST_ACTION") {
+      const undoButtons = [...document.querySelectorAll('span#link_undo, [role="alert"] button, div.bAq span[role="link"]')]
+        .filter(isVisible)
+        .filter((el) => /\bundo\b/i.test((el.textContent || el.getAttribute("aria-label") || "").trim()));
+      if (undoButtons.length === 0) {
+        sendResponse({ ok: false, error: "Gmail's Undo toast is no longer visible. Check Trash directly to restore." });
+        return false;
+      }
+      clickElement(undoButtons[0]);
+      sendResponse({ ok: true });
+      return false;
+    }
+
     if (message.type === "ACT_ON_QUERY") {
       actOnCurrentQuery(message.query, message.action, message.destinationLabel, message.maxItems)
         .then((result) => sendResponse({ ok: result.ok, result, error: result.error }))
