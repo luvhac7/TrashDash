@@ -79,8 +79,8 @@
    * Read ONLY the pagination count label or element length.
    * Never reads message subjects, senders, snippets, bodies, or attachments.
    */
-  function readCurrentCount() {
-    const main = getActiveMain();
+  function readCurrentCount(cachedMain = null) {
+    const main = cachedMain || getActiveMain();
 
     // 1. Check empty-search placeholder (e.g. "No messages matched your search.")
     const emptyCells = [...main.querySelectorAll("td.TC")].filter(isVisible);
@@ -142,9 +142,16 @@
     let lastSig = "";
     let stableTicks = 0;
 
+    let cachedMain = null;
+    let lastMainLookup = 0;
     while (Date.now() < deadline) {
+      const now = Date.now();
+      if (!cachedMain || !cachedMain.isConnected || now - lastMainLookup > 1200) {
+        cachedMain = getActiveMain();
+        lastMainLookup = now;
+      }
       const loading = isLoading();
-      const result = readCurrentCount();
+      const result = readCurrentCount(cachedMain);
       const hashOk = decodeURIComponent(window.location.hash) === `#search/${query}` ||
         window.location.hash === targetHash;
 
