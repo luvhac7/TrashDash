@@ -25,6 +25,8 @@ import {
   validateCustomSearchQuery,
   validateSearchFilters,
   explainResultPrecision,
+  computeElapsedMs,
+  formatDurationMs,
   buildCountComparison,
   summarizeScanBreakdown,
   sortScanItems,
@@ -1188,7 +1190,10 @@ function renderScanResults(scan) {
   elements.approxNote.hidden = false;
   elements.approxNote.textContent = scan.approximate ? "Estimated" : "Exact";
   elements.approxExplanation.hidden = false;
-  elements.approxExplanation.textContent = explainResultPrecision(scan.approximate);
+  const elapsedLabel = scan.durationMs !== null && scan.durationMs !== undefined
+    ? ` (scanned in ${formatDurationMs(scan.durationMs)})`
+    : "";
+  elements.approxExplanation.textContent = `${explainResultPrecision(scan.approximate)}${elapsedLabel}`;
   elements.runLimitNote.textContent =
     `One run is limited to ${settings.maxPerRun.toLocaleString()} conversations across all selected targets.`;
   elements.previewTourBanner.hidden = settings.previewTourDismissed;
@@ -1325,7 +1330,8 @@ function buildScanResult(progress) {
     totalCount,
     approximate,
     totalDisplay: approximate ? `${totalCount.toLocaleString()}+` : totalCount.toLocaleString(),
-    scannedAt: progress.updatedAt
+    scannedAt: progress.updatedAt,
+    durationMs: computeElapsedMs(progress.startedAt, progress.updatedAt)
   };
 }
 

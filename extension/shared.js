@@ -1350,3 +1350,12 @@ export function parseVersionTag(tag) {
     prerelease: match[4] || ""
   };
 }
+
+export function computeElapsedMs(startedAtIso, finishedAtIso) {
+  const startMs = Date.parse(startedAtIso || "");
+  const endMs = Date.parse(finishedAtIso || "");
+  if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs < startMs) {
+    return null;
+  }
+  return endMs - startMs;
+}

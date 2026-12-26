@@ -785,6 +785,12 @@ async function runTests() {
     assertEqual(parseVersionTag("not-a-version"), null, "invalid returns null");
   });
 
+  await test("computeElapsedMs computes valid scan durations and rejects invalid ranges", async () => {
+    assertEqual(computeElapsedMs("2026-12-27T00:00:00.000Z", "2026-12-27T00:00:02.400Z"), 2400, "elapsed ms");
+    assertEqual(computeElapsedMs("2026-12-27T00:00:05.000Z", "2026-12-27T00:00:02.000Z"), null, "reversed returns null");
+    assertEqual(computeElapsedMs("", "2026-12-27T00:00:02.000Z"), null, "missing start returns null");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
