@@ -30,7 +30,8 @@ import {
   sortScanItems,
   getScanProgress,
   saveScanProgress,
-  clearScanProgress
+  clearScanProgress,
+  formatPartialFailureReport
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -1397,6 +1398,7 @@ async function executeCleanup() {
   let remainingBudget = settings.maxPerRun;
   const completedTargets = [];
   const comparisons = [];
+  const partialFailures = [];
   let limitReached = false;
 
   try {
@@ -1462,7 +1464,13 @@ async function executeCleanup() {
         renderFolders();
       }
       if (!response.ok) {
-        throw new Error(response.error || `Could not clean ${target.label}.`);
+        partialFailures.push({
+          id: target.id,
+          label: target.label,
+          processedCount,
+          error: response.error || `Could not clean ${target.label}.`
+        });
+        continue;
       }
 
     }
@@ -1482,7 +1490,8 @@ async function executeCleanup() {
       destinationLabel: actionTotals.label ? settings.destinationLabel : "",
       deletedCount: deletedTotal,
       trashedCount: trashedTotal,
-      totalCount: totalProcessed
+      totalCount: totalProcessed,
+      partialFailures
     });
 
     setProgress(false);
@@ -1499,9 +1508,11 @@ async function executeCleanup() {
       }
       summary.push(`${count.toLocaleString()} ${getActionSummaryVerb(action)}`);
     }
+    const failureReport = formatPartialFailureReport(partialFailures);
     setStatus(
-      `Actions complete: ${summary.join(", ") || "no conversations processed"}.${limitReached ? ` The ${settings.maxPerRun.toLocaleString()}-conversation run limit was reached; scan again to continue.` : ""}`,
-      "success"
+      `Actions complete: ${summary.join(", ") || "no conversations processed"}.${limitReached ? ` The ${settings.maxPerRun.toLocaleString()}-conversation run limit was reached; scan again to continue.` : ""}` +
+        (failureReport ? ` Partial failures — ${failureReport}` : ""),
+      failureReport ? "error" : "success"
     );
     lastScan = { ...currentScan, comparison: comparisons };
     renderScanResults(lastScan);
