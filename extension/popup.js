@@ -44,7 +44,16 @@ import {
   clampSafetyLimit,
   buildRestoreFromTrashQuery,
   formatDryRunSummary,
-  buildCompletionReport
+  buildCompletionReport,
+  translateUi,
+  getLocaleDirection,
+  formatBadgeCount,
+  serializeSettingsExport,
+  parseImportedSettings,
+  filterHistoryEntries,
+  formatHistoryCsv,
+  getHistoryEntryLabel,
+  isAccountSessionMismatch
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -59,6 +68,8 @@ const elements = {
   openGmailBtn: document.querySelector("#open-gmail-btn"),
   noTabBanner: document.querySelector("#no-tab-banner"),
   openGmailBannerBtn: document.querySelector("#open-gmail-banner-btn"),
+  openSettingsBtn: document.querySelector("#open-settings-btn"),
+  openSidePanelBtn: document.querySelector("#open-sidepanel-btn"),
   onboardingHelp: document.querySelector("#onboarding-help"),
   onboardingCard: document.querySelector("#onboarding-card"),
   onboardingHeading: document.querySelector("#onboarding-heading"),
@@ -86,6 +97,9 @@ const elements = {
   profileSelect: document.querySelector("#profile-select"),
   profileName: document.querySelector("#profile-name-input"),
   saveProfile: document.querySelector("#save-profile"),
+  exportSettingsBtn: document.querySelector("#export-settings-btn"),
+  importSettingsBtn: document.querySelector("#import-settings-btn"),
+  importSettingsInput: document.querySelector("#import-settings-input"),
   removeProfile: document.querySelector("#remove-profile"),
   gmailAccount: document.querySelector("#gmail-account-select"),
   customQuery: document.querySelector("#custom-query-input"),
@@ -113,6 +127,7 @@ const elements = {
   nonTrashActionRow: document.querySelector("#non-trash-action-row"),
   nonTrashAction: document.querySelector("#non-trash-action"),
   deduplicateTargetsToggle: document.querySelector("#deduplicate-targets-toggle"),
+  readOnlyToggle: document.querySelector("#read-only-toggle"),
   dryRunToggle: document.querySelector("#dry-run-toggle"),
   scanButton: document.querySelector("#scan-button"),
   scanResumeRow: document.querySelector("#scan-resume-row"),
@@ -125,6 +140,8 @@ const elements = {
   results: document.querySelector("#results"),
   resultsAgePill: document.querySelector("#results-age-pill"),
   sortResults: document.querySelector("#sort-results-select"),
+  previewTourBanner: document.querySelector("#preview-tour-banner"),
+  dismissPreviewTour: document.querySelector("#dismiss-preview-tour"),
   resultActionSummary: document.querySelector("#result-action-summary"),
   breakdownList: document.querySelector("#breakdown-list"),
   approxExplanation: document.querySelector("#approx-explanation"),
@@ -149,9 +166,24 @@ const elements = {
   restoreTrashBtn: document.querySelector("#restore-trash-btn"),
   completionReport: document.querySelector("#completion-report"),
   completionReportText: document.querySelector("#completion-report-text"),
+  srAnnouncer: document.querySelector("#sr-announcer"),
+  highContrastToggle: document.querySelector("#high-contrast-toggle"),
+  compactLayoutToggle: document.querySelector("#compact-layout-toggle"),
+  desktopNotifyToggle: document.querySelector("#desktop-notify-toggle"),
+  themeSelect: document.querySelector("#theme-select"),
+  localeSelect: document.querySelector("#locale-select"),
+  statusWrap: document.querySelector("#status-wrap"),
+  dismissStatusBtn: document.querySelector("#dismiss-status-btn"),
   status: document.querySelector("#status"),
+  historyEnabledToggle: document.querySelector("#history-enabled-toggle"),
+  historySearchInput: document.querySelector("#history-search-input"),
+  historyStatusFilter: document.querySelector("#history-status-filter"),
   historyList: document.querySelector("#history-list"),
   exportHistory: document.querySelector("#export-history"),
+  exportHistoryCsv: document.querySelector("#export-history-csv"),
+  clearHistoryConfirm: document.querySelector("#clear-history-confirm"),
+  cancelClearHistory: document.querySelector("#cancel-clear-history"),
+  confirmClearHistory: document.querySelector("#confirm-clear-history"),
   clearHistory: document.querySelector("#clear-history")
 };
 
@@ -163,9 +195,29 @@ let onboardingStep = 0;
 let savedScanProgress = null;
 let scanCancelled = false;
 
+function applyLocale() {
+  document.documentElement.lang = settings.locale || "en";
+  document.documentElement.dir = getLocaleDirection(settings.locale);
+  elements.scanButton.textContent = translateUi("scan", settings.locale);
+  for (const tab of elements.tabs) {
+    tab.textContent = translateUi(tab.dataset.tab === "history" ? "historyTab" : "cleanTab", settings.locale);
+  }
+}
+
+function announce(message) {
+  if (!elements.srAnnouncer) return;
+  elements.srAnnouncer.textContent = "";
+  if (message) {
+    elements.srAnnouncer.textContent = message;
+  }
+}
+
 function setStatus(message, tone = "") {
-  elements.status.textContent = message;
+  const prefix = tone === "error" ? "Error: " : tone === "success" ? "Done: " : "";
+  elements.status.textContent = message ? `${prefix}${message}` : "";
   elements.status.className = "status" + (tone ? ` ${tone}` : "");
+  elements.statusWrap.hidden = !message;
+  if (message) announce(message);
 }
 
 function renderOnboarding() {
@@ -232,6 +284,7 @@ function setBusy(isBusy) {
   elements.removeQueryFavorite.disabled = isBusy || !elements.queryFavoriteSelect.value;
   elements.sortResults.disabled = isBusy;
   elements.deduplicateTargetsToggle.disabled = isBusy;
+  elements.readOnlyToggle.disabled = isBusy;
   elements.dryRunToggle.disabled = isBusy;
   elements.permanentOptIn.disabled = isBusy;
   for (const control of document.querySelectorAll(".target-action, .target-age, .target-reminder")) {
@@ -374,6 +427,7 @@ function switchTab(target) {
   if (target === "history") {
     void renderHistory();
   }
+  void saveSettings({ lastActiveTab: target });
 }
 
 function hasNonTrashFolderSelected() {
@@ -830,6 +884,17 @@ function syncFormFromSettings() {
   elements.customQuery.value = settings.customSearchQuery;
   elements.nonTrashAction.value = settings.nonTrashAction;
   elements.deduplicateTargetsToggle.checked = settings.deduplicateTargets;
+  elements.readOnlyToggle.checked = settings.readOnlyMode;
+  elements.highContrastToggle.checked = settings.highContrast;
+  document.body.classList.toggle("high-contrast", settings.highContrast);
+  elements.compactLayoutToggle.checked = settings.compactLayout;
+  elements.desktopNotifyToggle.checked = settings.desktopNotifications;
+  elements.historyEnabledToggle.checked = settings.historyEnabled;
+  document.body.classList.toggle("compact", settings.compactLayout);
+  elements.themeSelect.value = settings.theme;
+  document.documentElement.dataset.theme = settings.theme;
+  elements.localeSelect.value = settings.locale;
+  applyLocale();
   elements.dryRunToggle.checked = settings.dryRun;
   elements.excludeStarred.checked = settings.filters.excludeStarred;
   elements.excludeImportant.checked = settings.filters.excludeImportant;
@@ -974,8 +1039,15 @@ function renderScanResults(scan) {
     const meta = document.createElement("div");
     meta.className = "breakdown-meta";
 
+    const includeCheck = document.createElement("input");
+    includeCheck.type = "checkbox";
+    includeCheck.checked = item.selected !== false;
+    includeCheck.setAttribute("aria-label", `Include ${item.label} in cleanup`);
+    includeCheck.addEventListener("change", () => {
+      item.selected = includeCheck.checked;
+    });
     const label = document.createElement("span");
-    label.textContent = `${item.label} · ${item.actionLabel} · ${item.ageSummary}`;
+    label.append(includeCheck, ` ${item.label} · ${item.actionLabel} · ${item.ageSummary}`);
 
     const right = document.createElement("div");
     right.className = "breakdown-right";
@@ -1057,15 +1129,23 @@ function renderScanResults(scan) {
   }
   elements.comparisonCard.hidden = !scan.comparison?.length;
   elements.totalCount.textContent = scan.totalDisplay;
+  if (chrome.action?.setBadgeText) {
+    void chrome.action.setBadgeText({ text: formatBadgeCount(scan.totalCount) });
+    void chrome.action.setBadgeBackgroundColor?.({ color: scan.approximate ? "#8a5300" : "#1a73e8" });
+  }
   elements.approxNote.hidden = false;
   elements.approxNote.textContent = scan.approximate ? "Estimated" : "Exact";
   elements.approxExplanation.hidden = false;
   elements.approxExplanation.textContent = explainResultPrecision(scan.approximate);
   elements.runLimitNote.textContent =
     `One run is limited to ${settings.maxPerRun.toLocaleString()} conversations across all selected targets.`;
+  elements.previewTourBanner.hidden = settings.previewTourDismissed;
   elements.results.hidden = false;
   elements.confirmCard.hidden = true;
   updateActionButtonLabel();
+  if (settings.readOnlyMode) {
+    elements.actionButton.hidden = true;
+  }
 }
 
 async function copySearchQuery(query) {
@@ -1259,6 +1339,21 @@ async function continueScan(progress, retryFailures = false) {
     lastScan = buildScanResult(progress);
     setProgress(false);
     renderScanResults(lastScan);
+    if (!scanCancelled && settings.recordScanHistory) {
+      await appendHistory({
+        id: `${Date.now()}-scan`,
+        timestamp: new Date().toISOString(),
+        mode: "scan",
+        status: "success",
+        daysOld: lastScan.daysOld,
+        ageSummary: lastScan.ageSummary,
+        folders: lastScan.items.map((item) => item.label),
+        totalCount: lastScan.totalCount
+      });
+    }
+    if (!scanCancelled && settings.desktopNotifications && typeof Notification !== "undefined" && Notification.permission === "granted") {
+      new Notification("TrashDash scan complete", { body: `${lastScan.totalDisplay} matching conversation(s).` });
+    }
     if (scanCancelled) {
       setStatus("Scan paused after the current folder. Resume it when ready.", "");
     } else if (progress.failedTargets.length > 0) {
@@ -1352,6 +1447,10 @@ async function retrySingleTarget(targetId) {
 }
 
 function showConfirmDialog() {
+  if (settings.readOnlyMode) {
+    setStatus("Read-only scan mode is enabled. Turn it off to run cleanup actions.", "");
+    return;
+  }
   if (!lastScan || lastScan.totalCount === 0) {
     return;
   }
@@ -1360,7 +1459,7 @@ function showConfirmDialog() {
     return;
   }
 
-  const activeItems = lastScan.items.filter((item) => item.count > 0);
+  const activeItems = lastScan.items.filter((item) => item.count > 0 && item.selected !== false);
   const countsByAction = new Map();
   for (const item of activeItems) {
     countsByAction.set(item.action, (countsByAction.get(item.action) || 0) + item.count);
@@ -1394,7 +1493,9 @@ function showConfirmDialog() {
   elements.confirmCard.hidden = false;
   elements.actionButton.hidden = true;
   setBusy(busy);
-  elements.confirmCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  elements.confirmCard.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" });
+  elements.cancelConfirm.focus();
 }
 
 async function executeCleanup() {
@@ -1403,7 +1504,7 @@ async function executeCleanup() {
   }
 
   const currentScan = lastScan;
-  const targets = currentScan.items.filter((item) => item.count > 0);
+  const targets = currentScan.items.filter((item) => item.count > 0 && item.selected !== false);
 
   if (settings.dryRun) {
     await appendHistory({
@@ -1440,6 +1541,10 @@ async function executeCleanup() {
   await refreshGmailTabState();
   if (!activeGmailTab) {
     setStatus("Gmail tab was closed. Reopen Gmail and scan again.", "error");
+    return;
+  }
+  if (isAccountSessionMismatch(currentScan.accountLabel, activeGmailTab.url)) {
+    setStatus("The active Gmail account changed since this scan. Re-scan before acting.", "error");
     return;
   }
 
@@ -1601,7 +1706,11 @@ async function executeCleanup() {
 }
 
 async function renderHistory() {
-  const history = await getHistory();
+  const allHistory = await getHistory();
+  const history = filterHistoryEntries(allHistory, {
+    query: elements.historySearchInput.value,
+    status: elements.historyStatusFilter.value
+  });
   elements.historyList.textContent = "";
 
   if (history.length === 0) {
@@ -1624,7 +1733,7 @@ async function renderHistory() {
     badge.className = `history-badge ${
       entry.status === "error" ? "error" : isDry ? "dry" : "success"
     }`;
-    badge.textContent = entry.status === "error" ? "Stopped" : isDry ? "Dry-run" : "Cleaned";
+    badge.textContent = getHistoryEntryLabel(entry);
 
     const time = document.createElement("span");
     time.className = "history-time";
@@ -1679,13 +1788,29 @@ async function init() {
   if (!settings.onboardingCompleted) {
     showOnboarding();
   }
-  void renderHistory();
+  if (settings.lastActiveTab === "history") {
+    switchTab("history");
+  } else {
+    void renderHistory();
+  }
 
   elements.openGmailBtn.addEventListener("click", () => {
     void openSelectedGmail();
   });
   elements.openGmailBannerBtn.addEventListener("click", () => {
     void openSelectedGmail();
+  });
+  elements.openSettingsBtn.addEventListener("click", () => {
+    const url = chrome.runtime?.getURL?.("settings.html");
+    if (url && chrome.tabs?.create) {
+      void chrome.tabs.create({ url });
+    }
+  });
+  elements.openSidePanelBtn.addEventListener("click", () => {
+    const url = chrome.runtime?.getURL?.("sidepanel.html");
+    if (url && chrome.tabs?.create) {
+      void chrome.tabs.create({ url });
+    }
   });
   elements.onboardingHelp.addEventListener("click", () => {
     switchTab("clean");
@@ -1750,6 +1875,33 @@ async function init() {
 
   elements.profileSelect.addEventListener("change", () => void applySelectedProfile());
   elements.saveProfile.addEventListener("click", () => void saveCurrentProfile());
+  elements.importSettingsBtn.addEventListener("click", () => elements.importSettingsInput.click());
+  elements.importSettingsInput.addEventListener("change", async () => {
+    const file = elements.importSettingsInput.files?.[0];
+    if (!file) return;
+    try {
+      const imported = parseImportedSettings(await file.text());
+      settings = await saveSettings(imported);
+      syncFormFromSettings();
+      renderFolders();
+      renderProfiles();
+      setStatus("Imported cleanup settings.", "success");
+    } catch (error) {
+      setStatus(error.message, "error");
+    } finally {
+      elements.importSettingsInput.value = "";
+    }
+  });
+  elements.exportSettingsBtn.addEventListener("click", () => {
+    const blob = new Blob([serializeSettingsExport(settings)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "trashdash-settings.json";
+    link.click();
+    URL.revokeObjectURL(url);
+    setStatus("Exported cleanup settings JSON.", "success");
+  });
   elements.profileName.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
@@ -1925,12 +2077,51 @@ async function init() {
     invalidateScan();
   });
 
+  elements.themeSelect.addEventListener("change", async () => {
+    settings = await saveSettings({ theme: elements.themeSelect.value });
+    document.documentElement.dataset.theme = settings.theme;
+  });
+
+  elements.localeSelect.addEventListener("change", async () => {
+    settings = await saveSettings({ locale: elements.localeSelect.value });
+    applyLocale();
+  });
+
+  elements.desktopNotifyToggle.addEventListener("change", async () => {
+    const enabled = elements.desktopNotifyToggle.checked;
+    if (enabled && typeof Notification !== "undefined" && Notification.permission === "default") {
+      await Notification.requestPermission?.();
+    }
+    settings = await saveSettings({ desktopNotifications: enabled });
+  });
+
+  elements.compactLayoutToggle.addEventListener("change", async () => {
+    settings = await saveSettings({ compactLayout: elements.compactLayoutToggle.checked });
+    document.body.classList.toggle("compact", settings.compactLayout);
+  });
+
+  elements.highContrastToggle.addEventListener("change", async () => {
+    settings = await saveSettings({ highContrast: elements.highContrastToggle.checked });
+    document.body.classList.toggle("high-contrast", settings.highContrast);
+  });
+
+  elements.readOnlyToggle.addEventListener("change", async () => {
+    settings = await saveSettings({ readOnlyMode: elements.readOnlyToggle.checked });
+    elements.actionButton.hidden = settings.readOnlyMode || !lastScan || lastScan.totalCount === 0;
+    elements.confirmCard.hidden = true;
+  });
+
   elements.dryRunToggle.addEventListener("change", async () => {
     settings = await saveSettings({ dryRun: elements.dryRunToggle.checked });
     elements.confirmCard.hidden = true;
     updateActionButtonLabel();
   });
 
+  elements.dismissStatusBtn.addEventListener("click", () => setStatus(""));
+  elements.dismissPreviewTour.addEventListener("click", async () => {
+    settings = await saveSettings({ previewTourDismissed: true });
+    elements.previewTourBanner.hidden = true;
+  });
   elements.scanButton.addEventListener("click", () => void handleScan());
   elements.resumeScanButton.addEventListener("click", () => void resumeScan());
   elements.cancelScanButton.addEventListener("click", () => {
@@ -1952,6 +2143,7 @@ async function init() {
   elements.cancelConfirm.addEventListener("click", () => {
     elements.confirmCard.hidden = true;
     updateActionButtonLabel();
+    elements.actionButton.focus();
   });
   elements.confirmCleanup.addEventListener("click", () => void executeCleanup());
   elements.restoreTrashBtn.addEventListener("click", async () => {
@@ -1996,6 +2188,12 @@ async function init() {
     } else if (event.code === "KeyH") {
       event.preventDefault();
       switchTab("history");
+    } else if (event.code === "KeyC") {
+      event.preventDefault();
+      switchTab("clean");
+    } else if (event.code === "KeyR" && !elements.resumeScanButton.hidden && !elements.resumeScanButton.disabled) {
+      event.preventDefault();
+      elements.resumeScanButton.click();
     }
   });
 
@@ -2010,9 +2208,35 @@ async function init() {
     URL.revokeObjectURL(url);
   });
 
-  elements.clearHistory.addEventListener("click", async () => {
+  elements.historySearchInput.addEventListener("input", () => void renderHistory());
+  elements.historyStatusFilter.addEventListener("change", () => void renderHistory());
+  elements.historyEnabledToggle.addEventListener("change", async () => {
+    settings = await saveSettings({ historyEnabled: elements.historyEnabledToggle.checked });
+  });
+
+  elements.exportHistoryCsv.addEventListener("click", async () => {
+    const history = await getHistory();
+    const blob = new Blob([formatHistoryCsv(history, settings.exportFields)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "trashdash-history.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  });
+
+  elements.clearHistory.addEventListener("click", () => {
+    elements.clearHistoryConfirm.hidden = false;
+    elements.cancelClearHistory.focus();
+  });
+  elements.cancelClearHistory.addEventListener("click", () => {
+    elements.clearHistoryConfirm.hidden = true;
+  });
+  elements.confirmClearHistory.addEventListener("click", async () => {
     await clearHistory();
+    elements.clearHistoryConfirm.hidden = true;
     await renderHistory();
+    setStatus("Local activity history cleared.", "success");
   });
 }
 
