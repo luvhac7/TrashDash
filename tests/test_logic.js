@@ -340,6 +340,11 @@ async function runTests() {
     assertEqual((await getHistory()).length, 0, "cleared");
   });
 
+  await test("explainResultPrecision distinguishes exact and estimated counts", async () => {
+    assert(explainResultPrecision(true).includes("estimates"), "estimated copy");
+    assert(explainResultPrecision(false).includes("Exact count"), "exact copy");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
