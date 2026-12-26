@@ -177,6 +177,7 @@ const elements = {
   dismissStatusBtn: document.querySelector("#dismiss-status-btn"),
   status: document.querySelector("#status"),
   historyEnabledToggle: document.querySelector("#history-enabled-toggle"),
+  recordScanHistoryToggle: document.querySelector("#record-scan-history-toggle"),
   historyRetentionInput: document.querySelector("#history-retention-input"),
   historySearchInput: document.querySelector("#history-search-input"),
   historyStatusFilter: document.querySelector("#history-status-filter"),
@@ -913,6 +914,7 @@ function syncFormFromSettings() {
   elements.compactLayoutToggle.checked = settings.compactLayout;
   elements.desktopNotifyToggle.checked = settings.desktopNotifications;
   elements.historyEnabledToggle.checked = settings.historyEnabled;
+  elements.recordScanHistoryToggle.checked = settings.recordScanHistory;
   elements.historyRetentionInput.value = String(settings.historyRetentionDays);
   renderExportFieldChoices();
   document.body.classList.toggle("compact", settings.compactLayout);
@@ -2237,6 +2239,9 @@ async function init() {
   elements.historyStatusFilter.addEventListener("change", () => void renderHistory());
   elements.historyEnabledToggle.addEventListener("change", async () => {
     settings = await saveSettings({ historyEnabled: elements.historyEnabledToggle.checked });
+  });
+  elements.recordScanHistoryToggle.addEventListener("change", async () => {
+    settings = await saveSettings({ recordScanHistory: elements.recordScanHistoryToggle.checked });
   });
   elements.historyRetentionInput.addEventListener("change", async () => {
     const days = clampDays(elements.historyRetentionInput.value);
