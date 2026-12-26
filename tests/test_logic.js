@@ -450,6 +450,19 @@ async function runTests() {
     assertEqual(filterLabelsByQuery(labels, "").length, 3, "empty returns all");
   });
 
+  await test("buildGmailQuery supports newer Gmail category labels", async () => {
+    assertEqual(
+      buildGmailQuery("purchases", 60),
+      "category:purchases -in:spam -in:trash older_than:60d",
+      "purchases category"
+    );
+    assertEqual(
+      buildGmailQuery("travel", 90),
+      "category:travel -in:spam -in:trash older_than:90d",
+      "travel category"
+    );
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
