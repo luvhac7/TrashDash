@@ -684,6 +684,11 @@ async function runTests() {
     assertEqual(estimateBatchPasses(250, 25), 10, "custom page size");
   });
 
+  await test("countActiveFilters counts enabled guided Gmail filters", async () => {
+    assertEqual(countActiveFilters({}), 0, "none active");
+    assertEqual(countActiveFilters({ excludeStarred: true, sender: "a@b.com", readState: "unread" }), 3, "three active");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

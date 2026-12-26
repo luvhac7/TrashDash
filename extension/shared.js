@@ -1224,3 +1224,20 @@ export function estimateBatchPasses(itemCount, pageSize = 50) {
   const size = Math.max(1, Math.floor(Number(pageSize) || 50));
   return total === 0 ? 0 : Math.ceil(total / size);
 }
+
+export function countActiveFilters(filters = {}) {
+  const value = normalizeSearchFilters(filters);
+  let count = 0;
+  if (value.excludeStarred) count += 1;
+  if (value.excludeImportant) count += 1;
+  if (value.afterDate) count += 1;
+  if (value.beforeDate) count += 1;
+  if (value.sender.trim()) count += 1;
+  if (value.minSizeMb) count += 1;
+  if (value.maxSizeMb) count += 1;
+  if (value.hasAttachment) count += 1;
+  if (value.readState !== "any") count += 1;
+  if (value.automatedOnly) count += 1;
+  if (value.excludeCalendarInvites) count += 1;
+  return count;
+}
