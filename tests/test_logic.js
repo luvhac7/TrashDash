@@ -655,6 +655,12 @@ async function runTests() {
     );
   });
 
+  await test("isSupportedChromiumBrowser recognizes Chrome and Edge", async () => {
+    assert(isSupportedChromiumBrowser("Mozilla/5.0 Chrome/130.0.0.0 Edg/130.0.0.0"), "Edge supported");
+    assert(isSupportedChromiumBrowser("Mozilla/5.0 Chrome/130.0.0.0 Safari/537.36"), "Chrome supported");
+    assert(!isSupportedChromiumBrowser("Mozilla/5.0 Firefox/130.0"), "Firefox flagged");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

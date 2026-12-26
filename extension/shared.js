@@ -1170,3 +1170,8 @@ export function isAccountSessionMismatch(scannedAccountLabel, activeTabUrl) {
   }
   return Number(scannedMatch[1]) - 1 !== Number(activeIndex);
 }
+
+export function isSupportedChromiumBrowser(userAgent = "") {
+  const ua = String(userAgent || "");
+  return /\b(Chrome|Edg|Brave|Chromium)\//i.test(ua);
+}
