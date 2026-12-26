@@ -1019,3 +1019,16 @@ html[data-theme="dark"] {
   --muted: #9aa5b8;
   --border: #2e384b;
 }
+
+body.compact .card {
+  padding: 8px;
+}
+
+body.compact .content {
+  gap: 7px;
+  padding: 8px 10px;
+}
+
+body.compact .header {
+  padding: 8px 10px;
+}
