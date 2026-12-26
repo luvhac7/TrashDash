@@ -45,7 +45,8 @@ import {
   buildRestoreFromTrashQuery,
   formatDryRunSummary,
   buildCompletionReport,
-  translateUi
+  translateUi,
+  getLocaleDirection
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -170,6 +171,7 @@ let scanCancelled = false;
 
 function applyLocale() {
   document.documentElement.lang = settings.locale || "en";
+  document.documentElement.dir = getLocaleDirection(settings.locale);
   elements.scanButton.textContent = translateUi("scan", settings.locale);
   for (const tab of elements.tabs) {
     tab.textContent = translateUi(tab.dataset.tab === "history" ? "historyTab" : "cleanTab", settings.locale);

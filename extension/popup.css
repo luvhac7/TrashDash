@@ -986,3 +986,16 @@ body.high-contrast .btn-primary {
     scroll-behavior: auto !important;
   }
 }
+
+html[dir="rtl"] .folder-item,
+html[dir="rtl"] .breakdown-meta,
+html[dir="rtl"] .history-top {
+  direction: rtl;
+}
+
+html[dir="rtl"] .scan-failed-row {
+  border-left: none;
+  border-right: 3px solid var(--danger);
+  padding-left: 0;
+  padding-right: 8px;
+}
