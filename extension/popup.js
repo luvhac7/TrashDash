@@ -61,7 +61,8 @@ import {
   checkBrowserCompatibility,
   isSupportedChromiumBrowser,
   getProfilesForAccount,
-  countActiveFilters
+  countActiveFilters,
+  DEFAULT_SEARCH_FILTERS
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -118,6 +119,7 @@ const elements = {
   removeQueryFavorite: document.querySelector("#remove-query-favorite"),
   advancedFilters: document.querySelector("#advanced-filters"),
   activeFilterBadge: document.querySelector("#active-filter-badge"),
+  resetFiltersBtn: document.querySelector("#reset-filters-btn"),
   excludeStarred: document.querySelector("#exclude-starred-toggle"),
   excludeImportant: document.querySelector("#exclude-important-toggle"),
   afterDate: document.querySelector("#after-date-input"),
@@ -1900,6 +1902,12 @@ async function init() {
     });
     invalidateScan();
     renderFolders();
+  });
+  elements.resetFiltersBtn.addEventListener("click", async () => {
+    settings = await saveSettings({ filters: { ...DEFAULT_SEARCH_FILTERS } });
+    syncFormFromSettings();
+    invalidateScan();
+    setStatus("Search filters reset to defaults.", "success");
   });
   elements.clearAllTargets.addEventListener("click", async () => {
     settings = await saveSettings({ folders: [], customLabels: [] });
