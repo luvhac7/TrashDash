@@ -57,6 +57,22 @@ export const FOLDERS = [
     permanentOnly: false,
     defaultEnabled: false,
     description: "Mailing lists and discussion groups"
+  },
+  {
+    id: "purchases",
+    label: "Purchases",
+    query: "category:purchases -in:spam -in:trash",
+    permanentOnly: false,
+    defaultEnabled: false,
+    description: "Orders, receipts, and shipping updates"
+  },
+  {
+    id: "travel",
+    label: "Travel",
+    query: "category:travel -in:spam -in:trash",
+    permanentOnly: false,
+    defaultEnabled: false,
+    description: "Flights, hotels, and trip confirmations"
   }
 ];
 
@@ -87,7 +103,9 @@ export const DEFAULT_SETTINGS = {
     social: "trash",
     updates: "trash",
     primary: "trash",
-    forums: "trash"
+    forums: "trash",
+    purchases: "trash",
+    travel: "trash"
   },
   customLabelActions: {},
   targetAgeDays: {},
