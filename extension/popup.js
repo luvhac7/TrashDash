@@ -1423,6 +1423,31 @@ async function executeCleanup() {
       const processedCount = Math.max(0, Number(response.result?.processedCount) || 0);
       if (response.result) {
         comparisons.push(buildCountComparison(target, response.result));
+        try {
+          const refreshed = await sendToGmailTab(activeGmailTab.id, {
+            type: "SCAN_QUERY",
+            query: target.query
+          });
+          if (refreshed.ok && refreshed.result) {
+            currentScan.items = currentScan.items.map((item) =>
+              item.id === target.id
+                ? {
+                    ...item,
+                    count: refreshed.result.count,
+                    approximate: Boolean(refreshed.result.approximate),
+                    display: refreshed.result.display
+                  }
+                : item
+            );
+            currentScan.totalCount = currentScan.items.reduce((sum, item) => sum + item.count, 0);
+            currentScan.approximate = currentScan.items.some((item) => item.approximate);
+            currentScan.totalDisplay = currentScan.approximate
+              ? `${currentScan.totalCount.toLocaleString()}+`
+              : currentScan.totalCount.toLocaleString();
+          }
+        } catch {
+          // Keep the action's reported remaining count if live refresh fails.
+        }
       }
       actionTotals[target.action] = (actionTotals[target.action] || 0) + processedCount;
       remainingBudget = Math.max(0, remainingBudget - processedCount);
