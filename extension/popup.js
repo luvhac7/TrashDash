@@ -180,6 +180,7 @@ const elements = {
   dismissStatusBtn: document.querySelector("#dismiss-status-btn"),
   runDiagnosticsBtn: document.querySelector("#run-diagnostics-btn"),
   downloadSupportReportBtn: document.querySelector("#download-support-report-btn"),
+  checkLayoutBtn: document.querySelector("#check-layout-btn"),
   manualVersionInput: document.querySelector("#manual-version-input"),
   checkVersionBtn: document.querySelector("#check-version-btn"),
   diagnosticsOutput: document.querySelector("#diagnostics-output"),
@@ -2152,6 +2153,22 @@ async function init() {
     updateActionButtonLabel();
   });
 
+  elements.checkLayoutBtn.addEventListener("click", async () => {
+    await refreshGmailTabState();
+    if (!activeGmailTab) {
+      setStatus("Open a Gmail tab first to check layout compatibility.", "error");
+      return;
+    }
+    try {
+      const res = await sendToGmailTab(activeGmailTab.id, { type: "CHECK_LAYOUT" });
+      elements.diagnosticsOutput.textContent = JSON.stringify(res.layout || {}, null, 2);
+      elements.diagnosticsOutput.hidden = false;
+      const ready = Boolean(res.layout?.hasMain && res.layout?.hasToolbar);
+      setStatus(ready ? "Gmail layout looks compatible." : "Some Gmail controls were not detected.", ready ? "success" : "error");
+    } catch (error) {
+      setStatus(error.message, "error");
+    }
+  });
   elements.checkVersionBtn.addEventListener("click", () => {
     const current = chrome.runtime?.getManifest?.().version || "2.3.0";
     const target = elements.manualVersionInput.value.trim();
