@@ -747,6 +747,11 @@ async function runTests() {
     assertEqual(normalizeToastText(null), "", "null safe");
   });
 
+  await test("buildActionAuditSummary produces deterministic summary", async () => {
+    assertEqual(buildActionAuditSummary({ trash: 8, archive: 2, delete: 0 }), "archive:2 | trash:8", "sorted non-zero");
+    assertEqual(buildActionAuditSummary({}), "none", "empty");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
