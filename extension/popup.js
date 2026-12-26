@@ -43,7 +43,8 @@ import {
   applyPostScanGuard,
   clampSafetyLimit,
   buildRestoreFromTrashQuery,
-  formatDryRunSummary
+  formatDryRunSummary,
+  buildCompletionReport
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -146,6 +147,8 @@ const elements = {
   confirmCleanup: document.querySelector("#confirm-cleanup"),
   undoTrashBtn: document.querySelector("#undo-trash-btn"),
   restoreTrashBtn: document.querySelector("#restore-trash-btn"),
+  completionReport: document.querySelector("#completion-report"),
+  completionReportText: document.querySelector("#completion-report-text"),
   status: document.querySelector("#status"),
   historyList: document.querySelector("#history-list"),
   exportHistory: document.querySelector("#export-history"),
@@ -1561,6 +1564,9 @@ async function executeCleanup() {
       }
       summary.push(`${count.toLocaleString()} ${getActionSummaryVerb(action)}`);
     }
+    const report = buildCompletionReport({ actionTotals, completedTargets, partialFailures, limitReached });
+    elements.completionReportText.textContent = report.headline;
+    elements.completionReport.hidden = false;
     const failureReport = formatPartialFailureReport(partialFailures);
     setStatus(
       `Actions complete: ${summary.join(", ") || "no conversations processed"}.${limitReached ? ` The ${settings.maxPerRun.toLocaleString()}-conversation run limit was reached; scan again to continue.` : ""}` +

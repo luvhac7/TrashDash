@@ -515,6 +515,17 @@ async function runTests() {
     assert(msg.includes("12 trash") && msg.includes("3 delete") && msg.includes("no changes"), "populated");
   });
 
+  await test("buildCompletionReport formats final cleanup summary", async () => {
+    const report = buildCompletionReport({
+      actionTotals: { trash: 10, archive: 4 },
+      completedTargets: ["Promotions", "Social"],
+      partialFailures: [],
+      limitReached: true
+    });
+    assertEqual(report.totalProcessed, 14, "total");
+    assert(report.headline.includes("14") && report.headline.includes("run limit reached"), "headline");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
