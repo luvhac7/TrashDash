@@ -531,6 +531,12 @@ async function runTests() {
     assertEqual(translateUi("cleanTab", "xx"), "Clean", "fallback to en");
   });
 
+  await test("getLocaleDirection identifies RTL locales", async () => {
+    assertEqual(getLocaleDirection("ar"), "rtl", "Arabic is RTL");
+    assertEqual(getLocaleDirection("he-IL"), "rtl", "Hebrew is RTL");
+    assertEqual(getLocaleDirection("en"), "ltr", "English is LTR");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

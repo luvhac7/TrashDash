@@ -978,3 +978,9 @@ export function translateUi(key, locale = "en") {
   const safe = normalizeLocale(locale);
   return UI_STRINGS[safe]?.[key] || UI_STRINGS.en[key] || key;
 }
+
+export const RTL_LOCALES = new Set(["ar", "he", "fa", "ur"]);
+
+export function getLocaleDirection(locale = "en") {
+  return RTL_LOCALES.has(String(locale || "").split("-")[0]) ? "rtl" : "ltr";
+}
