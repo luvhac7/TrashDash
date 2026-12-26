@@ -325,7 +325,8 @@
           <div class="history-toolbar">
             <h2>Activity log</h2>
             <div class="history-actions">
-              <button id="export-history" class="btn-secondary btn-sm" type="button">Export</button>
+              <button id="export-history" class="btn-secondary btn-sm" type="button">JSON</button>
+              <button id="export-history-csv" class="btn-secondary btn-sm" type="button">CSV</button>
               <button id="clear-history" class="btn-secondary btn-sm" type="button">Clear</button>
             </div>
           </div>
@@ -333,6 +334,20 @@
             <span>Record local activity history</span>
             <input id="history-enabled-toggle" type="checkbox" checked>
           </label>
+          <div id="clear-history-confirm" class="info-box" hidden>
+            <span>Clear all local activity history?</span>
+            <button id="cancel-clear-history" class="link-btn" type="button">Cancel</button>
+            <button id="confirm-clear-history" class="link-btn" type="button">Confirm clear</button>
+          </div>
+          <div class="custom-label-controls">
+            <input id="history-search-input" type="search" placeholder="Search history…" aria-label="Search activity history">
+            <select id="history-status-filter" aria-label="Filter history status">
+              <option value="all">All</option>
+              <option value="success">Cleaned</option>
+              <option value="dry-run">Dry-run</option>
+              <option value="error">Stopped</option>
+            </select>
+          </div>
           <div id="history-list" class="history-list">
             <p class="empty-state">No cleanup runs recorded yet.</p>
           </div>
