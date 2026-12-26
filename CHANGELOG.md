@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+- Scan preview: exact/estimated explanations, query preview, before/after comparison, combined action breakdown, sorting, resume/cancel/retry, per-folder progress, and `50+` count parsing.
+- Actions & safety: post-action refresh, partial failure reports, timeout recovery, target deduplication, nested/searchable labels, Purchases & Travel categories, typed confirmation, fresh-scan and post-scan guards, configurable safety limit, Undo shortcut, Restore helper, and account-session isolation.
+- Accessibility & layout: screen-reader announcements, high contrast, reduced motion, localization (`en`/`es`/`ar`), RTL support, manual theme selector, compact layout, side-panel/settings/permissions pages, keyboard focus management, and resizable results.
+- History & diagnostics: disable toggle, retention pruning, search/filter, CSV export with selectable columns, summary stats, privacy diagnostics drawer, sanitized support report, Edge support docs, layout check, and offline version check.
+
 All notable changes to **TrashDash** are documented here.
 
 ## [2.3.0] - 2026-12-26

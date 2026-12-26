@@ -62,7 +62,8 @@ import {
   isSupportedChromiumBrowser,
   getProfilesForAccount,
   countActiveFilters,
-  DEFAULT_SEARCH_FILTERS
+  DEFAULT_SEARCH_FILTERS,
+  getHistoryStats
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -96,6 +97,7 @@ const elements = {
   addCustomLabel: document.querySelector("#add-custom-label"),
   labelSearchInput: document.querySelector("#label-search-input"),
   customLabelList: document.querySelector("#custom-label-list"),
+  selectAllCategories: document.querySelector("#select-all-categories"),
   clearAllTargets: document.querySelector("#clear-all-targets"),
   maxPerRun: document.querySelector("#max-per-run-input"),
   safetyLimit: document.querySelector("#safety-limit-input"),
@@ -196,6 +198,7 @@ const elements = {
   historyEnabledToggle: document.querySelector("#history-enabled-toggle"),
   recordScanHistoryToggle: document.querySelector("#record-scan-history-toggle"),
   historyRetentionInput: document.querySelector("#history-retention-input"),
+  historyStats: document.querySelector("#history-stats"),
   historySearchInput: document.querySelector("#history-search-input"),
   historyStatusFilter: document.querySelector("#history-status-filter"),
   exportFieldsList: document.querySelector("#export-fields-list"),
@@ -1756,6 +1759,8 @@ async function executeCleanup() {
 
 async function renderHistory() {
   const allHistory = await getHistory();
+  const stats = getHistoryStats(allHistory);
+  elements.historyStats.textContent = `${stats.totalRuns} run(s) · ${stats.totalConversations.toLocaleString()} processed · ${stats.dryRuns} dry-run · ${stats.errors} stopped`;
   const history = filterHistoryEntries(allHistory, {
     query: elements.historySearchInput.value,
     status: elements.historyStatusFilter.value
@@ -1908,6 +1913,13 @@ async function init() {
     syncFormFromSettings();
     invalidateScan();
     setStatus("Search filters reset to defaults.", "success");
+  });
+  elements.selectAllCategories.addEventListener("click", async () => {
+    const catIds = FOLDERS.filter((folder) => !folder.permanentOnly).map((folder) => folder.id);
+    settings = await saveSettings({ folders: [...new Set([...settings.folders, ...catIds])] });
+    invalidateScan();
+    renderFolders();
+    setStatus("Added all Gmail categories to scan targets.", "success");
   });
   elements.clearAllTargets.addEventListener("click", async () => {
     settings = await saveSettings({ folders: [], customLabels: [] });
@@ -2286,10 +2298,22 @@ async function init() {
     }
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !elements.confirmCard.hidden) {
-      event.preventDefault();
-      elements.cancelConfirm.click();
-      return;
+    if (event.key === "Escape") {
+      if (!elements.confirmCard.hidden) {
+        event.preventDefault();
+        elements.cancelConfirm.click();
+        return;
+      }
+      if (!elements.clearHistoryConfirm.hidden) {
+        event.preventDefault();
+        elements.cancelClearHistory.click();
+        return;
+      }
+      if (!elements.onboardingCard.hidden) {
+        event.preventDefault();
+        elements.onboardingSkip.click();
+        return;
+      }
     }
     if (!event.altKey || event.ctrlKey || event.metaKey) {
       return;
