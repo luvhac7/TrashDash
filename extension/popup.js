@@ -23,7 +23,37 @@ import {
   saveSettings,
   validateCustomLabel,
   validateCustomSearchQuery,
-  validateSearchFilters
+  validateSearchFilters,
+  explainResultPrecision,
+  buildCountComparison,
+  summarizeScanBreakdown,
+  sortScanItems,
+  getScanProgress,
+  saveScanProgress,
+  clearScanProgress,
+  formatPartialFailureReport,
+  GMAIL_MESSAGE_TIMEOUT_MS,
+  classifyTabError,
+  deduplicateTargetQueries,
+  parseNestedLabel,
+  filterLabelsByQuery,
+  LARGE_CLEANUP_THRESHOLD,
+  requiresTypedConfirmation,
+  isScanFresh,
+  applyPostScanGuard,
+  clampSafetyLimit,
+  buildRestoreFromTrashQuery,
+  formatDryRunSummary,
+  buildCompletionReport,
+  translateUi,
+  getLocaleDirection,
+  formatBadgeCount,
+  serializeSettingsExport,
+  parseImportedSettings,
+  filterHistoryEntries,
+  formatHistoryCsv,
+  getHistoryEntryLabel,
+  isAccountSessionMismatch
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -38,6 +68,8 @@ const elements = {
   openGmailBtn: document.querySelector("#open-gmail-btn"),
   noTabBanner: document.querySelector("#no-tab-banner"),
   openGmailBannerBtn: document.querySelector("#open-gmail-banner-btn"),
+  openSettingsBtn: document.querySelector("#open-settings-btn"),
+  openSidePanelBtn: document.querySelector("#open-sidepanel-btn"),
   onboardingHelp: document.querySelector("#onboarding-help"),
   onboardingCard: document.querySelector("#onboarding-card"),
   onboardingHeading: document.querySelector("#onboarding-heading"),
@@ -53,9 +85,11 @@ const elements = {
   folderList: document.querySelector("#folder-list"),
   customLabelInput: document.querySelector("#custom-label-input"),
   addCustomLabel: document.querySelector("#add-custom-label"),
+  labelSearchInput: document.querySelector("#label-search-input"),
   customLabelList: document.querySelector("#custom-label-list"),
   clearAllTargets: document.querySelector("#clear-all-targets"),
   maxPerRun: document.querySelector("#max-per-run-input"),
+  safetyLimit: document.querySelector("#safety-limit-input"),
   agePresetName: document.querySelector("#age-preset-name-input"),
   saveAgePreset: document.querySelector("#save-age-preset"),
   destinationLabelRow: document.querySelector("#destination-label-row"),
@@ -63,6 +97,9 @@ const elements = {
   profileSelect: document.querySelector("#profile-select"),
   profileName: document.querySelector("#profile-name-input"),
   saveProfile: document.querySelector("#save-profile"),
+  exportSettingsBtn: document.querySelector("#export-settings-btn"),
+  importSettingsBtn: document.querySelector("#import-settings-btn"),
+  importSettingsInput: document.querySelector("#import-settings-input"),
   removeProfile: document.querySelector("#remove-profile"),
   gmailAccount: document.querySelector("#gmail-account-select"),
   customQuery: document.querySelector("#custom-query-input"),
@@ -89,14 +126,27 @@ const elements = {
   customAgeInput: document.querySelector("#custom-age-input"),
   nonTrashActionRow: document.querySelector("#non-trash-action-row"),
   nonTrashAction: document.querySelector("#non-trash-action"),
+  deduplicateTargetsToggle: document.querySelector("#deduplicate-targets-toggle"),
+  readOnlyToggle: document.querySelector("#read-only-toggle"),
   dryRunToggle: document.querySelector("#dry-run-toggle"),
   scanButton: document.querySelector("#scan-button"),
+  scanResumeRow: document.querySelector("#scan-resume-row"),
+  resumeScanButton: document.querySelector("#resume-scan-button"),
+  discardScanButton: document.querySelector("#discard-scan-button"),
   progressWrap: document.querySelector("#progress-wrap"),
   progressBar: document.querySelector("#progress-bar"),
   progressText: document.querySelector("#progress-text"),
+  cancelScanButton: document.querySelector("#cancel-scan-button"),
   results: document.querySelector("#results"),
   resultsAgePill: document.querySelector("#results-age-pill"),
+  sortResults: document.querySelector("#sort-results-select"),
+  previewTourBanner: document.querySelector("#preview-tour-banner"),
+  dismissPreviewTour: document.querySelector("#dismiss-preview-tour"),
+  resultActionSummary: document.querySelector("#result-action-summary"),
   breakdownList: document.querySelector("#breakdown-list"),
+  approxExplanation: document.querySelector("#approx-explanation"),
+  comparisonCard: document.querySelector("#comparison-card"),
+  comparisonList: document.querySelector("#comparison-list"),
   totalCount: document.querySelector("#total-count"),
   approxNote: document.querySelector("#approx-note"),
   runLimitNote: document.querySelector("#run-limit-note"),
@@ -104,13 +154,36 @@ const elements = {
   confirmCard: document.querySelector("#confirm-card"),
   confirmSummary: document.querySelector("#confirm-summary"),
   confirmWarning: document.querySelector("#confirm-warning"),
+  typedConfirmRow: document.querySelector("#typed-confirm-row"),
+  typedConfirmInput: document.querySelector("#typed-confirm-input"),
   permanentOptInRow: document.querySelector("#permanent-optin-row"),
   permanentOptIn: document.querySelector("#permanent-optin"),
+  permanentSecondCheckRow: document.querySelector("#permanent-second-check-row"),
+  permanentSecondCheck: document.querySelector("#permanent-second-check"),
   cancelConfirm: document.querySelector("#cancel-confirm"),
   confirmCleanup: document.querySelector("#confirm-cleanup"),
+  undoTrashBtn: document.querySelector("#undo-trash-btn"),
+  restoreTrashBtn: document.querySelector("#restore-trash-btn"),
+  completionReport: document.querySelector("#completion-report"),
+  completionReportText: document.querySelector("#completion-report-text"),
+  srAnnouncer: document.querySelector("#sr-announcer"),
+  highContrastToggle: document.querySelector("#high-contrast-toggle"),
+  compactLayoutToggle: document.querySelector("#compact-layout-toggle"),
+  desktopNotifyToggle: document.querySelector("#desktop-notify-toggle"),
+  themeSelect: document.querySelector("#theme-select"),
+  localeSelect: document.querySelector("#locale-select"),
+  statusWrap: document.querySelector("#status-wrap"),
+  dismissStatusBtn: document.querySelector("#dismiss-status-btn"),
   status: document.querySelector("#status"),
+  historyEnabledToggle: document.querySelector("#history-enabled-toggle"),
+  historySearchInput: document.querySelector("#history-search-input"),
+  historyStatusFilter: document.querySelector("#history-status-filter"),
   historyList: document.querySelector("#history-list"),
   exportHistory: document.querySelector("#export-history"),
+  exportHistoryCsv: document.querySelector("#export-history-csv"),
+  clearHistoryConfirm: document.querySelector("#clear-history-confirm"),
+  cancelClearHistory: document.querySelector("#cancel-clear-history"),
+  confirmClearHistory: document.querySelector("#confirm-clear-history"),
   clearHistory: document.querySelector("#clear-history")
 };
 
@@ -119,10 +192,32 @@ let activeGmailTab = null;
 let lastScan = null;
 let busy = false;
 let onboardingStep = 0;
+let savedScanProgress = null;
+let scanCancelled = false;
+
+function applyLocale() {
+  document.documentElement.lang = settings.locale || "en";
+  document.documentElement.dir = getLocaleDirection(settings.locale);
+  elements.scanButton.textContent = translateUi("scan", settings.locale);
+  for (const tab of elements.tabs) {
+    tab.textContent = translateUi(tab.dataset.tab === "history" ? "historyTab" : "cleanTab", settings.locale);
+  }
+}
+
+function announce(message) {
+  if (!elements.srAnnouncer) return;
+  elements.srAnnouncer.textContent = "";
+  if (message) {
+    elements.srAnnouncer.textContent = message;
+  }
+}
 
 function setStatus(message, tone = "") {
-  elements.status.textContent = message;
+  const prefix = tone === "error" ? "Error: " : tone === "success" ? "Done: " : "";
+  elements.status.textContent = message ? `${prefix}${message}` : "";
   elements.status.className = "status" + (tone ? ` ${tone}` : "");
+  elements.statusWrap.hidden = !message;
+  if (message) announce(message);
 }
 
 function renderOnboarding() {
@@ -153,8 +248,14 @@ function setProgress(visible, fraction = 0, text = "") {
 function setBusy(isBusy) {
   busy = isBusy;
   elements.scanButton.disabled = isBusy || !activeGmailTab;
+  elements.resumeScanButton.disabled = isBusy || !savedScanProgress;
+  elements.discardScanButton.disabled = isBusy || !savedScanProgress;
+  elements.cancelScanButton.disabled = !isBusy;
   elements.actionButton.disabled = isBusy;
-  elements.confirmCleanup.disabled = isBusy ||
+  const typedBlocked = !elements.typedConfirmRow.hidden &&
+    elements.typedConfirmInput.value.trim() !== "CONFIRM";
+  const secondBlocked = !elements.permanentSecondCheckRow.hidden && !elements.permanentSecondCheck.checked;
+  elements.confirmCleanup.disabled = isBusy || typedBlocked || secondBlocked ||
     (!elements.permanentOptInRow.hidden && !elements.permanentOptIn.checked);
   elements.cancelConfirm.disabled = isBusy;
   elements.selectDefaultFolders.disabled = isBusy;
@@ -165,6 +266,7 @@ function setBusy(isBusy) {
   elements.onboardingSkip.disabled = isBusy;
   updateAgeFilterAvailability();
   elements.maxPerRun.disabled = isBusy;
+  elements.safetyLimit.disabled = isBusy;
   elements.agePresetName.disabled = isBusy;
   elements.saveAgePreset.disabled = isBusy;
   elements.nonTrashAction.disabled = isBusy;
@@ -180,6 +282,9 @@ function setBusy(isBusy) {
   elements.queryFavoriteSelect.disabled = isBusy;
   elements.openQueryFavorite.disabled = isBusy || !elements.queryFavoriteSelect.value;
   elements.removeQueryFavorite.disabled = isBusy || !elements.queryFavoriteSelect.value;
+  elements.sortResults.disabled = isBusy;
+  elements.deduplicateTargetsToggle.disabled = isBusy;
+  elements.readOnlyToggle.disabled = isBusy;
   elements.dryRunToggle.disabled = isBusy;
   elements.permanentOptIn.disabled = isBusy;
   for (const control of document.querySelectorAll(".target-action, .target-age, .target-reminder")) {
@@ -265,13 +370,25 @@ async function ensureContentScript(tabId) {
   });
 }
 
-async function sendToGmailTab(tabId, message) {
+async function sendToGmailTab(tabId, message, timeoutMs = GMAIL_MESSAGE_TIMEOUT_MS) {
   await ensureContentScript(tabId);
-  const response = await chrome.tabs.sendMessage(tabId, message);
-  if (!response) {
-    throw new Error("No response from Gmail tab. Try refreshing Gmail and scanning again.");
+  let timer;
+  try {
+    const response = await Promise.race([
+      chrome.tabs.sendMessage(tabId, message),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Gmail tab request timed out.")), timeoutMs);
+      })
+    ]);
+    if (!response) {
+      throw new Error("No response from Gmail tab. Try refreshing Gmail and scanning again.");
+    }
+    return response;
+  } catch (error) {
+    throw new Error(classifyTabError(error));
+  } finally {
+    clearTimeout(timer);
   }
-  return response;
 }
 
 async function openSearchInGmail(query, inNewTab = false) {
@@ -310,6 +427,7 @@ function switchTab(target) {
   if (target === "history") {
     void renderHistory();
   }
+  void saveSettings({ lastActiveTab: target });
 }
 
 function hasNonTrashFolderSelected() {
@@ -513,7 +631,8 @@ function renderCustomLabels() {
     return;
   }
 
-  for (const labelName of settings.customLabels) {
+  const visibleLabels = filterLabelsByQuery(settings.customLabels, elements.labelSearchInput.value);
+  for (const labelName of visibleLabels) {
     const row = document.createElement("div");
     row.className = "folder-item";
 
@@ -522,7 +641,9 @@ function renderCustomLabels() {
     const textWrap = document.createElement("div");
     const name = document.createElement("span");
     name.className = "folder-name";
-    name.textContent = labelName;
+    const parsedLabel = parseNestedLabel(labelName);
+    name.textContent = parsedLabel.depth > 0 ? `${parsedLabel.parent} › ${parsedLabel.leaf}` : parsedLabel.leaf;
+    name.title = parsedLabel.full;
     const description = document.createElement("span");
     description.className = "folder-desc";
     const actionId = getTargetAction(`custom:${labelName}`);
@@ -758,9 +879,22 @@ function syncFormFromSettings() {
     elements.customAgeInput.value = daysStr;
   }
   elements.maxPerRun.value = String(settings.maxPerRun);
+  elements.safetyLimit.value = String(settings.safetyLimit);
   elements.destinationLabel.value = settings.destinationLabel;
   elements.customQuery.value = settings.customSearchQuery;
   elements.nonTrashAction.value = settings.nonTrashAction;
+  elements.deduplicateTargetsToggle.checked = settings.deduplicateTargets;
+  elements.readOnlyToggle.checked = settings.readOnlyMode;
+  elements.highContrastToggle.checked = settings.highContrast;
+  document.body.classList.toggle("high-contrast", settings.highContrast);
+  elements.compactLayoutToggle.checked = settings.compactLayout;
+  elements.desktopNotifyToggle.checked = settings.desktopNotifications;
+  elements.historyEnabledToggle.checked = settings.historyEnabled;
+  document.body.classList.toggle("compact", settings.compactLayout);
+  elements.themeSelect.value = settings.theme;
+  document.documentElement.dataset.theme = settings.theme;
+  elements.localeSelect.value = settings.locale;
+  applyLocale();
   elements.dryRunToggle.checked = settings.dryRun;
   elements.excludeStarred.checked = settings.filters.excludeStarred;
   elements.excludeImportant.checked = settings.filters.excludeImportant;
@@ -773,6 +907,7 @@ function syncFormFromSettings() {
   elements.readState.value = settings.filters.readState;
   elements.automatedOnly.checked = settings.filters.automatedOnly;
   elements.excludeCalendarInvites.checked = settings.filters.excludeCalendarInvites;
+  elements.sortResults.value = settings.sortResultsByCount ? "count" : "folder";
   updateAgeFilterAvailability();
   updateActionButtonLabel();
 }
@@ -800,10 +935,47 @@ function updateAgeFilterAvailability() {
   }
 }
 
+function getScanConfigurationKey(accountUrl) {
+  return JSON.stringify({
+    gmailAccount: settings.gmailAccount,
+    accountIndex: getGmailAccountIndex(accountUrl),
+    folders: settings.folders,
+    customLabels: settings.customLabels,
+    daysOld: settings.daysOld,
+    targetAgeDays: settings.targetAgeDays,
+    folderActions: settings.folderActions,
+    customLabelActions: settings.customLabelActions,
+    destinationLabel: settings.destinationLabel,
+    filters: settings.filters
+  });
+}
+
+function renderResumeState() {
+  const progress = savedScanProgress;
+  const hasTargets = Array.isArray(progress?.targets);
+  const nextIndex = Number.isInteger(progress?.nextIndex) ? progress.nextIndex : 0;
+  const canResume = hasTargets &&
+    (nextIndex < progress.targets.length ||
+      (Array.isArray(progress.failedTargets) && progress.failedTargets.length > 0));
+  elements.scanResumeRow.hidden = !canResume;
+  elements.resumeScanButton.textContent = hasTargets && nextIndex < progress.targets.length
+    ? "Resume scan"
+    : "Retry failed folders";
+  elements.resumeScanButton.disabled = busy || !canResume;
+  elements.discardScanButton.disabled = busy || !canResume;
+}
+
 function invalidateScan() {
   lastScan = null;
   elements.results.hidden = true;
   elements.confirmCard.hidden = true;
+  elements.comparisonCard.hidden = true;
+  if (savedScanProgress &&
+      savedScanProgress.configurationKey !== getScanConfigurationKey(activeGmailTab?.url)) {
+    savedScanProgress = null;
+    void clearScanProgress();
+    renderResumeState();
+  }
 }
 
 async function onFolderToggle(folderId, checked) {
@@ -853,17 +1025,29 @@ function getAgeSummary(filters, daysOld) {
 function renderScanResults(scan) {
   elements.resultsAgePill.textContent = scan.ageSummary;
   elements.breakdownList.textContent = "";
+  const actionBreakdown = summarizeScanBreakdown(scan.items);
+  elements.resultActionSummary.textContent = actionBreakdown.length
+    ? `Combined preview by action: ${actionBreakdown.map((entry) => `${entry.approximate ? "~" : ""}${entry.count.toLocaleString()} ${getActionSummaryVerb(entry.action)}`).join(" · ")}`
+    : "No completed folder scans yet.";
 
-  const maxCount = Math.max(1, ...scan.items.map((item) => item.count));
-  for (const item of scan.items) {
+  const items = sortScanItems(scan.items, settings.sortResultsByCount);
+  const maxCount = Math.max(1, ...items.map((item) => item.count));
+  for (const item of items) {
     const row = document.createElement("div");
     row.className = "breakdown-row";
 
     const meta = document.createElement("div");
     meta.className = "breakdown-meta";
 
+    const includeCheck = document.createElement("input");
+    includeCheck.type = "checkbox";
+    includeCheck.checked = item.selected !== false;
+    includeCheck.setAttribute("aria-label", `Include ${item.label} in cleanup`);
+    includeCheck.addEventListener("change", () => {
+      item.selected = includeCheck.checked;
+    });
     const label = document.createElement("span");
-    label.textContent = `${item.label} · ${item.actionLabel} · ${item.ageSummary}`;
+    label.append(includeCheck, ` ${item.label} · ${item.actionLabel} · ${item.ageSummary}`);
 
     const right = document.createElement("div");
     right.className = "breakdown-right";
@@ -899,17 +1083,69 @@ function renderScanResults(scan) {
     fill.style.width = `${item.count > 0 ? Math.max(4, Math.round((item.count / maxCount) * 100)) : 0}%`;
     track.append(fill);
 
-    row.append(meta, track);
+    const queryDetails = document.createElement("details");
+    queryDetails.className = "query-details";
+    const querySummary = document.createElement("summary");
+    querySummary.textContent = "Search query";
+    const queryCode = document.createElement("code");
+    queryCode.textContent = item.query;
+    queryDetails.append(querySummary, queryCode);
+    row.append(meta, track, queryDetails);
     elements.breakdownList.append(row);
   }
 
+  for (const failed of scan.failedTargets || []) {
+    const row = document.createElement("div");
+    row.className = "breakdown-row scan-failed-row";
+    const meta = document.createElement("div");
+    meta.className = "breakdown-meta";
+    const label = document.createElement("span");
+    label.textContent = `${failed.label} · scan failed`;
+    const retry = document.createElement("button");
+    retry.className = "open-link-btn";
+    retry.type = "button";
+    retry.textContent = "Retry";
+    retry.title = `Retry scanning ${failed.label}`;
+    retry.disabled = busy;
+    retry.addEventListener("click", () => void retrySingleTarget(failed.id));
+    meta.append(label, retry);
+    const error = document.createElement("p");
+    error.className = "field-help";
+    error.textContent = failed.error;
+    row.append(meta, error);
+    elements.breakdownList.append(row);
+  }
+
+  elements.comparisonList.textContent = "";
+  for (const comparison of scan.comparison || []) {
+    const row = document.createElement("div");
+    row.className = "comparison-row";
+    const label = document.createElement("span");
+    label.textContent = comparison.label;
+    const counts = document.createElement("strong");
+    counts.textContent = `${comparison.beforeDisplay} → ${comparison.afterDisplay} · ${comparison.processedCount} processed`;
+    row.append(label, counts);
+    elements.comparisonList.append(row);
+  }
+  elements.comparisonCard.hidden = !scan.comparison?.length;
   elements.totalCount.textContent = scan.totalDisplay;
-  elements.approxNote.hidden = !scan.approximate;
+  if (chrome.action?.setBadgeText) {
+    void chrome.action.setBadgeText({ text: formatBadgeCount(scan.totalCount) });
+    void chrome.action.setBadgeBackgroundColor?.({ color: scan.approximate ? "#8a5300" : "#1a73e8" });
+  }
+  elements.approxNote.hidden = false;
+  elements.approxNote.textContent = scan.approximate ? "Estimated" : "Exact";
+  elements.approxExplanation.hidden = false;
+  elements.approxExplanation.textContent = explainResultPrecision(scan.approximate);
   elements.runLimitNote.textContent =
     `One run is limited to ${settings.maxPerRun.toLocaleString()} conversations across all selected targets.`;
+  elements.previewTourBanner.hidden = settings.previewTourDismissed;
   elements.results.hidden = false;
   elements.confirmCard.hidden = true;
   updateActionButtonLabel();
+  if (settings.readOnlyMode) {
+    elements.actionButton.hidden = true;
+  }
 }
 
 async function copySearchQuery(query) {
@@ -959,40 +1195,33 @@ async function handleScan() {
     return;
   }
 
-  setBusy(true);
-  invalidateScan();
-  setStatus("");
-  setProgress(true, 0.08, "Preparing Gmail tab…");
+  const scanTargets = buildScanTargets(searchFilters);
+  await clearScanProgress();
+  savedScanProgress = {
+    configurationKey: getScanConfigurationKey(activeGmailTab.url),
+    accountLabel: parseGmailAccountLabel(activeGmailTab.url),
+    targets: scanTargets,
+    nextIndex: 0,
+    items: [],
+    failedTargets: [],
+    startedAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+  await continueScan(savedScanProgress);
+}
 
-  try {
-    const enabledFolders = settings.folders
-      .map((id) => FOLDERS.find((folder) => folder.id === id))
-      .filter(Boolean)
-      .map((folder) => {
-        const action = getTargetAction(folder.id, folder.permanentOnly);
-        const ageDays = settings.targetAgeDays[folder.id] || settings.daysOld;
-        const targetFilters = action === "mark-read" ? { ...searchFilters, readState: "any" } : searchFilters;
-        const query = buildGmailQuery(folder.id, ageDays, targetFilters);
-        return {
-          id: folder.id,
-          label: folder.label,
-          query: buildTargetActionQuery(query, action, settings.destinationLabel),
-          action,
-          actionLabel: getActionDisplayName(action),
-          ageDays,
-          ageSummary: getAgeSummary(searchFilters, ageDays),
-          permanent: action === "delete"
-        };
-      });
-    const enabledCustomLabels = settings.customLabels.map((label) => {
-      const id = `custom:${label}`;
-      const action = getTargetAction(id);
-      const ageDays = settings.targetAgeDays[id] || settings.daysOld;
+function buildScanTargets(searchFilters) {
+  const enabledFolders = settings.folders
+    .map((id) => FOLDERS.find((folder) => folder.id === id))
+    .filter(Boolean)
+    .map((folder) => {
+      const action = getTargetAction(folder.id, folder.permanentOnly);
+      const ageDays = settings.targetAgeDays[folder.id] || settings.daysOld;
       const targetFilters = action === "mark-read" ? { ...searchFilters, readState: "any" } : searchFilters;
-      const query = buildCustomLabelQuery(label, ageDays, targetFilters);
+      const query = buildGmailQuery(folder.id, ageDays, targetFilters);
       return {
-        id,
-        label,
+        id: folder.id,
+        label: folder.label,
         query: buildTargetActionQuery(query, action, settings.destinationLabel),
         action,
         actionLabel: getActionDisplayName(action),
@@ -1001,75 +1230,227 @@ async function handleScan() {
         permanent: action === "delete"
       };
     });
-    const scanTargets = [...enabledFolders, ...enabledCustomLabels];
+  const enabledCustomLabels = settings.customLabels.map((label) => {
+    const id = `custom:${label}`;
+    const action = getTargetAction(id);
+    const ageDays = settings.targetAgeDays[id] || settings.daysOld;
+    const targetFilters = action === "mark-read" ? { ...searchFilters, readState: "any" } : searchFilters;
+    const query = buildCustomLabelQuery(label, ageDays, targetFilters);
+    return {
+      id,
+      label,
+      query: buildTargetActionQuery(query, action, settings.destinationLabel),
+      action,
+      actionLabel: getActionDisplayName(action),
+      ageDays,
+      ageSummary: getAgeSummary(searchFilters, ageDays),
+      permanent: action === "delete"
+    };
+  });
+  const targets = [...enabledFolders, ...enabledCustomLabels];
+  return settings.deduplicateTargets ? deduplicateTargetQueries(targets) : targets;
+}
 
-    const items = [];
-    let totalCount = 0;
-    let approximate = false;
+function createScanItem(target, result) {
+  return {
+    ...target,
+    count: result.count,
+    approximate: Boolean(result.approximate),
+    display: result.display
+  };
+}
 
-    for (let i = 0; i < scanTargets.length; i += 1) {
-      const folder = scanTargets[i];
-      const { query } = folder;
-      setProgress(true, 0.1 + (i / scanTargets.length) * 0.85, `Scanning ${folder.label}…`);
+function buildScanResult(progress) {
+  const items = [...progress.items];
+  const totalCount = items.reduce((sum, item) => sum + item.count, 0);
+  const approximate = items.some((item) => item.approximate);
+  return {
+    daysOld: settings.daysOld,
+    ageSummary: getAgeSummary(settings.filters, settings.daysOld),
+    accountLabel: progress.accountLabel,
+    items,
+    failedTargets: [...(progress.failedTargets || [])],
+    totalCount,
+    approximate,
+    totalDisplay: approximate ? `${totalCount.toLocaleString()}+` : totalCount.toLocaleString(),
+    scannedAt: progress.updatedAt
+  };
+}
 
-      const response = await sendToGmailTab(activeGmailTab.id, {
-        type: "SCAN_QUERY",
-        query
-      });
-      if (!response.ok) {
-        throw new Error(response.error || `Failed to scan ${folder.label}.`);
+async function persistScanProgress(progress) {
+  progress.updatedAt = new Date().toISOString();
+  savedScanProgress = progress;
+  await saveScanProgress(progress);
+  renderResumeState();
+}
+
+async function clearCompletedScanProgress() {
+  savedScanProgress = null;
+  await clearScanProgress();
+  renderResumeState();
+}
+
+async function continueScan(progress, retryFailures = false) {
+  scanCancelled = false;
+  setBusy(true);
+  elements.confirmCard.hidden = true;
+  setStatus("");
+  setProgress(true, 0.04, "Preparing Gmail tab…");
+
+  try {
+    await refreshGmailTabState();
+    if (!activeGmailTab) {
+      throw new Error("The selected Gmail account is not open. Open it and resume the scan.");
+    }
+    while (progress.nextIndex < progress.targets.length && !scanCancelled) {
+      const index = progress.nextIndex;
+      const target = progress.targets[index];
+      setProgress(
+        true,
+        0.05 + (index / progress.targets.length) * 0.9,
+        `Scanning ${target.label} (${index + 1} of ${progress.targets.length})…`
+      );
+      await persistScanProgress(progress);
+      try {
+        const response = await sendToGmailTab(activeGmailTab.id, {
+          type: "SCAN_QUERY",
+          query: target.query
+        });
+        if (!response.ok) {
+          throw new Error(response.error || `Failed to scan ${target.label}.`);
+        }
+        progress.items = progress.items.filter((item) => item.id !== target.id);
+        progress.items.push(createScanItem(target, response.result));
+        progress.failedTargets = progress.failedTargets.filter((item) => item.id !== target.id);
+      } catch (error) {
+        progress.failedTargets = [
+          ...progress.failedTargets.filter((item) => item.id !== target.id),
+          { ...target, error: error.message }
+        ];
       }
-
-      const result = response.result;
-      totalCount += result.count;
-      if (result.approximate) {
-        approximate = true;
-      }
-
-      items.push({
-        id: folder.id,
-        label: folder.label,
-        query,
-        action: folder.action,
-        actionLabel: folder.actionLabel,
-        ageDays: folder.ageDays,
-        permanent: folder.permanent,
-        count: result.count,
-        approximate: Boolean(result.approximate),
-        display: result.display
-      });
+      progress.nextIndex = index + 1;
+      await persistScanProgress(progress);
     }
 
-    lastScan = {
-      daysOld: settings.daysOld,
-      ageSummary: getAgeSummary(searchFilters, settings.daysOld),
-      accountLabel: parseGmailAccountLabel(activeGmailTab.url),
-      items,
-      totalCount,
-      approximate,
-      totalDisplay: approximate ? `${totalCount.toLocaleString()}+` : totalCount.toLocaleString(),
-      scannedAt: new Date().toISOString()
-    };
+    if (retryFailures && !scanCancelled && progress.nextIndex >= progress.targets.length) {
+      await retryFailedTargets(progress, false);
+    }
 
+    lastScan = buildScanResult(progress);
     setProgress(false);
     renderScanResults(lastScan);
-
-    if (totalCount === 0) {
+    if (!scanCancelled && settings.recordScanHistory) {
+      await appendHistory({
+        id: `${Date.now()}-scan`,
+        timestamp: new Date().toISOString(),
+        mode: "scan",
+        status: "success",
+        daysOld: lastScan.daysOld,
+        ageSummary: lastScan.ageSummary,
+        folders: lastScan.items.map((item) => item.label),
+        totalCount: lastScan.totalCount
+      });
+    }
+    if (!scanCancelled && settings.desktopNotifications && typeof Notification !== "undefined" && Notification.permission === "granted") {
+      new Notification("TrashDash scan complete", { body: `${lastScan.totalDisplay} matching conversation(s).` });
+    }
+    if (scanCancelled) {
+      setStatus("Scan paused after the current folder. Resume it when ready.", "");
+    } else if (progress.failedTargets.length > 0) {
+      setStatus(`Scan finished with ${progress.failedTargets.length} failed target(s). Retry individually or resume.`, "error");
+    } else if (lastScan.totalCount === 0) {
       setStatus("No conversations match the selected Gmail search filters.", "success");
     } else if (settings.dryRun) {
       setStatus("Dry-run enabled. Review preview or run simulation.", "");
     } else {
       setStatus("Review counts above before confirming cleanup.", "");
     }
+    if (!scanCancelled && progress.failedTargets.length === 0) {
+      await clearCompletedScanProgress();
+    }
   } catch (error) {
     setProgress(false);
-    setStatus(`Scan failed: ${error.message}`, "error");
+    lastScan = buildScanResult(progress);
+    renderScanResults(lastScan);
+    setStatus(`Scan interrupted: ${error.message}`, "error");
+    await persistScanProgress(progress);
+  } finally {
+    setProgress(false);
+    setBusy(false);
+    renderResumeState();
+  }
+}
+
+async function resumeScan() {
+  if (busy || !savedScanProgress) {
+    return;
+  }
+  if (savedScanProgress.configurationKey !== getScanConfigurationKey(activeGmailTab?.url)) {
+    await clearCompletedScanProgress();
+    setStatus("Saved scan settings changed. Start a new scan to refresh the preview.", "error");
+    return;
+  }
+  await continueScan(savedScanProgress, true);
+}
+
+async function retryFailedTargets(progress, singleTargetId) {
+  const targets = progress.failedTargets.filter(
+    (target) => !singleTargetId || target.id === singleTargetId
+  );
+  for (const target of targets) {
+    if (scanCancelled) {
+      break;
+    }
+    const pos = targets.indexOf(target) + 1;
+    setProgress(true, 0.95, `Retrying ${target.label} (${pos} of ${targets.length})…`);
+    try {
+      const response = await sendToGmailTab(activeGmailTab.id, {
+        type: "SCAN_QUERY",
+        query: target.query
+      });
+      if (!response.ok) {
+        throw new Error(response.error || `Failed to scan ${target.label}.`);
+      }
+      progress.items = progress.items.filter((item) => item.id !== target.id);
+      progress.items.push(createScanItem(target, response.result));
+      progress.failedTargets = progress.failedTargets.filter((item) => item.id !== target.id);
+    } catch (error) {
+      progress.failedTargets = progress.failedTargets.map((failed) =>
+        failed.id === target.id ? { ...failed, error: error.message } : failed
+      );
+    }
+    await persistScanProgress(progress);
+  }
+}
+
+async function retrySingleTarget(targetId) {
+  if (busy || !savedScanProgress || !activeGmailTab) {
+    return;
+  }
+  scanCancelled = false;
+  setBusy(true);
+  try {
+    await retryFailedTargets(savedScanProgress, targetId);
+    lastScan = buildScanResult(savedScanProgress);
+    renderScanResults(lastScan);
+    if (savedScanProgress.failedTargets.length === 0 &&
+        savedScanProgress.nextIndex >= savedScanProgress.targets.length) {
+      await clearCompletedScanProgress();
+      setStatus("All scan targets completed.", "success");
+    } else {
+      setStatus("The target could not be scanned. Retry it or resume the scan.", "error");
+    }
   } finally {
     setBusy(false);
+    renderResumeState();
   }
 }
 
 function showConfirmDialog() {
+  if (settings.readOnlyMode) {
+    setStatus("Read-only scan mode is enabled. Turn it off to run cleanup actions.", "");
+    return;
+  }
   if (!lastScan || lastScan.totalCount === 0) {
     return;
   }
@@ -1078,7 +1459,7 @@ function showConfirmDialog() {
     return;
   }
 
-  const activeItems = lastScan.items.filter((item) => item.count > 0);
+  const activeItems = lastScan.items.filter((item) => item.count > 0 && item.selected !== false);
   const countsByAction = new Map();
   for (const item of activeItems) {
     countsByAction.set(item.action, (countsByAction.get(item.action) || 0) + item.count);
@@ -1087,8 +1468,13 @@ function showConfirmDialog() {
     return `~${count.toLocaleString()} ${getActionSummaryVerb(action)}`;
   });
   const needsPermanentOptIn = activeItems.some((item) => item.action === "delete");
+  const needsTypedConfirm = requiresTypedConfirmation(lastScan.totalCount, Math.min(settings.safetyLimit, LARGE_CLEANUP_THRESHOLD));
+  elements.typedConfirmInput.value = "";
+  elements.typedConfirmRow.hidden = !needsTypedConfirm;
   elements.permanentOptIn.checked = false;
   elements.permanentOptInRow.hidden = !needsPermanentOptIn;
+  elements.permanentSecondCheck.checked = false;
+  elements.permanentSecondCheckRow.hidden = !needsPermanentOptIn;
   const accountSummary = lastScan.accountLabel.match(/account #\d+/i)?.[0] || "selected Gmail account";
 
   elements.confirmSummary.textContent =
@@ -1107,7 +1493,9 @@ function showConfirmDialog() {
   elements.confirmCard.hidden = false;
   elements.actionButton.hidden = true;
   setBusy(busy);
-  elements.confirmCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  elements.confirmCard.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" });
+  elements.cancelConfirm.focus();
 }
 
 async function executeCleanup() {
@@ -1116,7 +1504,7 @@ async function executeCleanup() {
   }
 
   const currentScan = lastScan;
-  const targets = currentScan.items.filter((item) => item.count > 0);
+  const targets = currentScan.items.filter((item) => item.count > 0 && item.selected !== false);
 
   if (settings.dryRun) {
     await appendHistory({
@@ -1136,21 +1524,27 @@ async function executeCleanup() {
       trashedCount: targets.filter((t) => t.action === "trash").reduce((s, t) => s + t.count, 0),
       totalCount: currentScan.totalCount
     });
-    setStatus(
-      `Dry-run complete: actions would apply to ${currentScan.totalDisplay} conversations (nothing changed).`,
-      "success"
-    );
+    setStatus(formatDryRunSummary(targets), "success");
     return;
   }
 
-  if (targets.some((target) => target.action === "delete") && !elements.permanentOptIn.checked) {
-    setStatus("Check “Allow permanent deletion for this run” before confirming.", "error");
+  if (targets.some((target) => target.action === "delete") && !isScanFresh(currentScan.scannedAt)) {
+    setStatus("This scan preview is older than 5 minutes. Run a fresh scan before deleting permanently.", "error");
+    return;
+  }
+
+  if (targets.some((target) => target.action === "delete") && (!elements.permanentOptIn.checked || !elements.permanentSecondCheck.checked)) {
+    setStatus("Complete both permanent-deletion confirmation checkboxes before continuing.", "error");
     return;
   }
 
   await refreshGmailTabState();
   if (!activeGmailTab) {
     setStatus("Gmail tab was closed. Reopen Gmail and scan again.", "error");
+    return;
+  }
+  if (isAccountSessionMismatch(currentScan.accountLabel, activeGmailTab.url)) {
+    setStatus("The active Gmail account changed since this scan. Re-scan before acting.", "error");
     return;
   }
 
@@ -1162,6 +1556,8 @@ async function executeCleanup() {
   const actionTotals = {};
   let remainingBudget = settings.maxPerRun;
   const completedTargets = [];
+  const comparisons = [];
+  const partialFailures = [];
   let limitReached = false;
 
   try {
@@ -1174,18 +1570,47 @@ async function executeCleanup() {
       setProgress(
         true,
         0.1 + (i / targets.length) * 0.85,
-        `Cleaning ${target.label} (${target.display})…`
+        `Cleaning ${target.label} (${i + 1} of ${targets.length} · ${target.display} matched · ${remainingBudget.toLocaleString()} left in budget)…`
       );
 
+      const guardedQuery = applyPostScanGuard(target.query, currentScan.scannedAt);
       const response = await sendToGmailTab(activeGmailTab.id, {
         type: "ACT_ON_QUERY",
-        query: target.query,
+        query: guardedQuery,
         action: target.action,
         destinationLabel: settings.destinationLabel,
         maxItems: remainingBudget
       });
 
       const processedCount = Math.max(0, Number(response.result?.processedCount) || 0);
+      if (response.result) {
+        comparisons.push(buildCountComparison(target, response.result));
+        try {
+          const refreshed = await sendToGmailTab(activeGmailTab.id, {
+            type: "SCAN_QUERY",
+            query: target.query
+          });
+          if (refreshed.ok && refreshed.result) {
+            currentScan.items = currentScan.items.map((item) =>
+              item.id === target.id
+                ? {
+                    ...item,
+                    count: refreshed.result.count,
+                    approximate: Boolean(refreshed.result.approximate),
+                    display: refreshed.result.display
+                  }
+                : item
+            );
+            currentScan.totalCount = currentScan.items.reduce((sum, item) => sum + item.count, 0);
+            currentScan.approximate = currentScan.items.some((item) => item.approximate);
+            currentScan.totalDisplay = currentScan.approximate
+              ? `${currentScan.totalCount.toLocaleString()}+`
+              : currentScan.totalCount.toLocaleString();
+          }
+        } catch {
+          // Keep the action's reported remaining count if live refresh fails.
+        }
+      }
       actionTotals[target.action] = (actionTotals[target.action] || 0) + processedCount;
       remainingBudget = Math.max(0, remainingBudget - processedCount);
       if (remainingBudget === 0 &&
@@ -1199,7 +1624,13 @@ async function executeCleanup() {
         renderFolders();
       }
       if (!response.ok) {
-        throw new Error(response.error || `Could not clean ${target.label}.`);
+        partialFailures.push({
+          id: target.id,
+          label: target.label,
+          processedCount,
+          error: response.error || `Could not clean ${target.label}.`
+        });
+        continue;
       }
 
     }
@@ -1219,7 +1650,8 @@ async function executeCleanup() {
       destinationLabel: actionTotals.label ? settings.destinationLabel : "",
       deletedCount: deletedTotal,
       trashedCount: trashedTotal,
-      totalCount: totalProcessed
+      totalCount: totalProcessed,
+      partialFailures
     });
 
     setProgress(false);
@@ -1229,6 +1661,7 @@ async function executeCleanup() {
     }
     if (trashedTotal > 0) {
       summary.push(`${trashedTotal.toLocaleString()} moved to Trash`);
+      elements.undoTrashBtn.hidden = false;
     }
     for (const [action, count] of Object.entries(actionTotals)) {
       if (action === "delete" || action === "trash" || count <= 0) {
@@ -1236,12 +1669,18 @@ async function executeCleanup() {
       }
       summary.push(`${count.toLocaleString()} ${getActionSummaryVerb(action)}`);
     }
+    const report = buildCompletionReport({ actionTotals, completedTargets, partialFailures, limitReached });
+    elements.completionReportText.textContent = report.headline;
+    elements.completionReport.hidden = false;
+    const failureReport = formatPartialFailureReport(partialFailures);
     setStatus(
-      `Actions complete: ${summary.join(", ") || "no conversations processed"}.${limitReached ? ` The ${settings.maxPerRun.toLocaleString()}-conversation run limit was reached; scan again to continue.` : ""}`,
-      "success"
+      `Actions complete: ${summary.join(", ") || "no conversations processed"}.${limitReached ? ` The ${settings.maxPerRun.toLocaleString()}-conversation run limit was reached; scan again to continue.` : ""}` +
+        (failureReport ? ` Partial failures — ${failureReport}` : ""),
+      failureReport ? "error" : "success"
     );
-    lastScan = null;
-    elements.results.hidden = true;
+    lastScan = { ...currentScan, comparison: comparisons };
+    renderScanResults(lastScan);
+    elements.actionButton.hidden = true;
   } catch (error) {
     setProgress(false);
     await appendHistory({
@@ -1267,7 +1706,11 @@ async function executeCleanup() {
 }
 
 async function renderHistory() {
-  const history = await getHistory();
+  const allHistory = await getHistory();
+  const history = filterHistoryEntries(allHistory, {
+    query: elements.historySearchInput.value,
+    status: elements.historyStatusFilter.value
+  });
   elements.historyList.textContent = "";
 
   if (history.length === 0) {
@@ -1290,7 +1733,7 @@ async function renderHistory() {
     badge.className = `history-badge ${
       entry.status === "error" ? "error" : isDry ? "dry" : "success"
     }`;
-    badge.textContent = entry.status === "error" ? "Stopped" : isDry ? "Dry-run" : "Cleaned";
+    badge.textContent = getHistoryEntryLabel(entry);
 
     const time = document.createElement("span");
     time.className = "history-time";
@@ -1339,17 +1782,35 @@ async function init() {
   settings = await getSettings();
   syncFormFromSettings();
   await refreshGmailTabState();
+  savedScanProgress = await getScanProgress();
+  renderResumeState();
   showDueReminders();
   if (!settings.onboardingCompleted) {
     showOnboarding();
   }
-  void renderHistory();
+  if (settings.lastActiveTab === "history") {
+    switchTab("history");
+  } else {
+    void renderHistory();
+  }
 
   elements.openGmailBtn.addEventListener("click", () => {
     void openSelectedGmail();
   });
   elements.openGmailBannerBtn.addEventListener("click", () => {
     void openSelectedGmail();
+  });
+  elements.openSettingsBtn.addEventListener("click", () => {
+    const url = chrome.runtime?.getURL?.("settings.html");
+    if (url && chrome.tabs?.create) {
+      void chrome.tabs.create({ url });
+    }
+  });
+  elements.openSidePanelBtn.addEventListener("click", () => {
+    const url = chrome.runtime?.getURL?.("sidepanel.html");
+    if (url && chrome.tabs?.create) {
+      void chrome.tabs.create({ url });
+    }
   });
   elements.onboardingHelp.addEventListener("click", () => {
     switchTab("clean");
@@ -1391,6 +1852,7 @@ async function init() {
   });
 
   elements.addCustomLabel.addEventListener("click", () => void addCustomLabel());
+  elements.labelSearchInput.addEventListener("input", renderCustomLabels);
   elements.customLabelInput.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
@@ -1413,6 +1875,33 @@ async function init() {
 
   elements.profileSelect.addEventListener("change", () => void applySelectedProfile());
   elements.saveProfile.addEventListener("click", () => void saveCurrentProfile());
+  elements.importSettingsBtn.addEventListener("click", () => elements.importSettingsInput.click());
+  elements.importSettingsInput.addEventListener("change", async () => {
+    const file = elements.importSettingsInput.files?.[0];
+    if (!file) return;
+    try {
+      const imported = parseImportedSettings(await file.text());
+      settings = await saveSettings(imported);
+      syncFormFromSettings();
+      renderFolders();
+      renderProfiles();
+      setStatus("Imported cleanup settings.", "success");
+    } catch (error) {
+      setStatus(error.message, "error");
+    } finally {
+      elements.importSettingsInput.value = "";
+    }
+  });
+  elements.exportSettingsBtn.addEventListener("click", () => {
+    const blob = new Blob([serializeSettingsExport(settings)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "trashdash-settings.json";
+    link.click();
+    URL.revokeObjectURL(url);
+    setStatus("Exported cleanup settings JSON.", "success");
+  });
   elements.profileName.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
@@ -1525,6 +2014,13 @@ async function init() {
     renderFolders();
   });
 
+  elements.safetyLimit.addEventListener("change", async () => {
+    const limit = clampSafetyLimit(elements.safetyLimit.value);
+    elements.safetyLimit.value = String(limit);
+    settings = await saveSettings({ safetyLimit: limit });
+    setStatus(`Safety confirmation threshold set to ${limit.toLocaleString()}.`, "success");
+  });
+
   elements.maxPerRun.addEventListener("change", async () => {
     const limit = Number(elements.maxPerRun.value);
     if (!Number.isInteger(limit) || limit < 1 || limit > 10000) {
@@ -1572,7 +2068,48 @@ async function init() {
     }
   });
 
+  elements.typedConfirmInput.addEventListener("input", () => setBusy(busy));
   elements.permanentOptIn.addEventListener("change", () => setBusy(busy));
+  elements.permanentSecondCheck.addEventListener("change", () => setBusy(busy));
+
+  elements.deduplicateTargetsToggle.addEventListener("change", async () => {
+    settings = await saveSettings({ deduplicateTargets: elements.deduplicateTargetsToggle.checked });
+    invalidateScan();
+  });
+
+  elements.themeSelect.addEventListener("change", async () => {
+    settings = await saveSettings({ theme: elements.themeSelect.value });
+    document.documentElement.dataset.theme = settings.theme;
+  });
+
+  elements.localeSelect.addEventListener("change", async () => {
+    settings = await saveSettings({ locale: elements.localeSelect.value });
+    applyLocale();
+  });
+
+  elements.desktopNotifyToggle.addEventListener("change", async () => {
+    const enabled = elements.desktopNotifyToggle.checked;
+    if (enabled && typeof Notification !== "undefined" && Notification.permission === "default") {
+      await Notification.requestPermission?.();
+    }
+    settings = await saveSettings({ desktopNotifications: enabled });
+  });
+
+  elements.compactLayoutToggle.addEventListener("change", async () => {
+    settings = await saveSettings({ compactLayout: elements.compactLayoutToggle.checked });
+    document.body.classList.toggle("compact", settings.compactLayout);
+  });
+
+  elements.highContrastToggle.addEventListener("change", async () => {
+    settings = await saveSettings({ highContrast: elements.highContrastToggle.checked });
+    document.body.classList.toggle("high-contrast", settings.highContrast);
+  });
+
+  elements.readOnlyToggle.addEventListener("change", async () => {
+    settings = await saveSettings({ readOnlyMode: elements.readOnlyToggle.checked });
+    elements.actionButton.hidden = settings.readOnlyMode || !lastScan || lastScan.totalCount === 0;
+    elements.confirmCard.hidden = true;
+  });
 
   elements.dryRunToggle.addEventListener("change", async () => {
     settings = await saveSettings({ dryRun: elements.dryRunToggle.checked });
@@ -1580,13 +2117,52 @@ async function init() {
     updateActionButtonLabel();
   });
 
+  elements.dismissStatusBtn.addEventListener("click", () => setStatus(""));
+  elements.dismissPreviewTour.addEventListener("click", async () => {
+    settings = await saveSettings({ previewTourDismissed: true });
+    elements.previewTourBanner.hidden = true;
+  });
   elements.scanButton.addEventListener("click", () => void handleScan());
+  elements.resumeScanButton.addEventListener("click", () => void resumeScan());
+  elements.cancelScanButton.addEventListener("click", () => {
+    scanCancelled = true;
+    elements.cancelScanButton.disabled = true;
+    elements.progressText.textContent = "Cancellation requested; the current folder scan will finish first…";
+  });
+  elements.discardScanButton.addEventListener("click", async () => {
+    await clearCompletedScanProgress();
+    setStatus("Saved scan progress discarded.", "success");
+  });
+  elements.sortResults.addEventListener("change", async () => {
+    settings = await saveSettings({ sortResultsByCount: elements.sortResults.value === "count" });
+    if (lastScan) {
+      renderScanResults(lastScan);
+    }
+  });
   elements.actionButton.addEventListener("click", showConfirmDialog);
   elements.cancelConfirm.addEventListener("click", () => {
     elements.confirmCard.hidden = true;
     updateActionButtonLabel();
+    elements.actionButton.focus();
   });
   elements.confirmCleanup.addEventListener("click", () => void executeCleanup());
+  elements.restoreTrashBtn.addEventListener("click", async () => {
+    await openSearchInGmail(buildRestoreFromTrashQuery(1), true);
+    setStatus("Opened Trash in a new Gmail tab so you can review and restore conversations.", "success");
+  });
+
+  elements.undoTrashBtn.addEventListener("click", async () => {
+    if (!activeGmailTab) {
+      return;
+    }
+    try {
+      const res = await sendToGmailTab(activeGmailTab.id, { type: "UNDO_LAST_ACTION" });
+      elements.undoTrashBtn.hidden = true;
+      setStatus(res.ok ? "Triggered Gmail Undo for the last move." : res.error, res.ok ? "success" : "error");
+    } catch (error) {
+      setStatus(error.message, "error");
+    }
+  });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !elements.confirmCard.hidden) {
       event.preventDefault();
@@ -1612,6 +2188,12 @@ async function init() {
     } else if (event.code === "KeyH") {
       event.preventDefault();
       switchTab("history");
+    } else if (event.code === "KeyC") {
+      event.preventDefault();
+      switchTab("clean");
+    } else if (event.code === "KeyR" && !elements.resumeScanButton.hidden && !elements.resumeScanButton.disabled) {
+      event.preventDefault();
+      elements.resumeScanButton.click();
     }
   });
 
@@ -1626,9 +2208,35 @@ async function init() {
     URL.revokeObjectURL(url);
   });
 
-  elements.clearHistory.addEventListener("click", async () => {
+  elements.historySearchInput.addEventListener("input", () => void renderHistory());
+  elements.historyStatusFilter.addEventListener("change", () => void renderHistory());
+  elements.historyEnabledToggle.addEventListener("change", async () => {
+    settings = await saveSettings({ historyEnabled: elements.historyEnabledToggle.checked });
+  });
+
+  elements.exportHistoryCsv.addEventListener("click", async () => {
+    const history = await getHistory();
+    const blob = new Blob([formatHistoryCsv(history, settings.exportFields)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "trashdash-history.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  });
+
+  elements.clearHistory.addEventListener("click", () => {
+    elements.clearHistoryConfirm.hidden = false;
+    elements.cancelClearHistory.focus();
+  });
+  elements.cancelClearHistory.addEventListener("click", () => {
+    elements.clearHistoryConfirm.hidden = true;
+  });
+  elements.confirmClearHistory.addEventListener("click", async () => {
     await clearHistory();
+    elements.clearHistoryConfirm.hidden = true;
     await renderHistory();
+    setStatus("Local activity history cleared.", "success");
   });
 }
 
