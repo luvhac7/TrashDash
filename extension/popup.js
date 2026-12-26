@@ -136,6 +136,8 @@ const elements = {
   results: document.querySelector("#results"),
   resultsAgePill: document.querySelector("#results-age-pill"),
   sortResults: document.querySelector("#sort-results-select"),
+  previewTourBanner: document.querySelector("#preview-tour-banner"),
+  dismissPreviewTour: document.querySelector("#dismiss-preview-tour"),
   resultActionSummary: document.querySelector("#result-action-summary"),
   breakdownList: document.querySelector("#breakdown-list"),
   approxExplanation: document.querySelector("#approx-explanation"),
@@ -1118,6 +1120,7 @@ function renderScanResults(scan) {
   elements.approxExplanation.textContent = explainResultPrecision(scan.approximate);
   elements.runLimitNote.textContent =
     `One run is limited to ${settings.maxPerRun.toLocaleString()} conversations across all selected targets.`;
+  elements.previewTourBanner.hidden = settings.previewTourDismissed;
   elements.results.hidden = false;
   elements.confirmCard.hidden = true;
   updateActionButtonLabel();
@@ -2076,6 +2079,10 @@ async function init() {
   });
 
   elements.dismissStatusBtn.addEventListener("click", () => setStatus(""));
+  elements.dismissPreviewTour.addEventListener("click", async () => {
+    settings = await saveSettings({ previewTourDismissed: true });
+    elements.previewTourBanner.hidden = true;
+  });
   elements.scanButton.addEventListener("click", () => void handleScan());
   elements.resumeScanButton.addEventListener("click", () => void resumeScan());
   elements.cancelScanButton.addEventListener("click", () => {
