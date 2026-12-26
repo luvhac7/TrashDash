@@ -677,6 +677,114 @@ async function runTests() {
     assertEqual(escapeGmailQueryLiteral('Work "Q1"\\A\nB'), 'Work \\"Q1\\"\\\\A B', "escaped safely");
   });
 
+  await test("estimateBatchPasses computes Gmail page batches accurately", async () => {
+    assertEqual(estimateBatchPasses(0), 0, "zero items");
+    assertEqual(estimateBatchPasses(50), 1, "exact page");
+    assertEqual(estimateBatchPasses(51), 2, "rounds up");
+    assertEqual(estimateBatchPasses(250, 25), 10, "custom page size");
+  });
+
+  await test("countActiveFilters counts enabled guided Gmail filters", async () => {
+    assertEqual(countActiveFilters({}), 0, "none active");
+    assertEqual(countActiveFilters({ excludeStarred: true, sender: "a@b.com", readState: "unread" }), 3, "three active");
+  });
+
+  await test("validateSearchFilters accepts valid leap day and rejects non-leap day", async () => {
+    const ok = validateSearchFilters({ afterDate: "2024-02-29", beforeDate: "2024-03-01" });
+    assertEqual(ok.afterDate, "2024-02-29", "leap day valid");
+    let threw = false;
+    try {
+      validateSearchFilters({ afterDate: "2025-02-29" });
+    } catch {
+      threw = true;
+    }
+    assert(threw, "2025-02-29 rejected");
+  });
+
+  await test("formatSizeRangeSummary formats size bounds clearly", async () => {
+    assertEqual(formatSizeRangeSummary("", ""), "", "empty");
+    assertEqual(formatSizeRangeSummary("5", ""), "> 5 MB", "min only");
+    assertEqual(formatSizeRangeSummary("", "20"), "< 20 MB", "max only");
+    assertEqual(formatSizeRangeSummary("5", "20"), "5–20 MB", "range");
+  });
+
+  await test("countSelectedTargets sums built-in folders and custom labels", async () => {
+    assertEqual(countSelectedTargets({ folders: ["spam", "trash"], customLabels: ["Work"] }), 3, "sum");
+    assertEqual(countSelectedTargets({}), 0, "empty");
+  });
+
+  await test("isPermanentAction flags only permanent deletion", async () => {
+    assert(isPermanentAction("delete"), "delete is permanent");
+    assert(!isPermanentAction("trash"), "trash is recoverable");
+    assert(!isPermanentAction("archive"), "archive is safe");
+  });
+
+  await test("formatReminderSummary reports remaining days or due status", async () => {
+    const now = Date.parse("2026-12-26T00:00:00.000Z");
+    assertEqual(formatReminderSummary(0, "", now), "", "disabled");
+    assertEqual(formatReminderSummary(30, "", now), "Every 30d · due now", "never cleaned");
+    assertEqual(formatReminderSummary(30, "2026-12-20T00:00:00.000Z", now), "Every 30d · 24d left", "days remaining");
+  });
+
+  await test("validateMaxItems enforces integer range bounds", async () => {
+    assertEqual(validateMaxItems(250), 250, "valid");
+    let threw = false;
+    try { validateMaxItems(0); } catch { threw = true; }
+    assert(threw, "zero rejected");
+    threw = false;
+    try { validateMaxItems(2.5); } catch { threw = true; }
+    assert(threw, "float rejected");
+  });
+
+  await test("isGmailSearchHash validates Gmail search hash fragments", async () => {
+    assert(isGmailSearchHash("#search/in%3Aspam"), "encoded search");
+    assert(!isGmailSearchHash("#inbox"), "inbox is not search");
+    assert(!isGmailSearchHash("#search/"), "empty query rejected");
+  });
+
+  await test("normalizeToastText collapses whitespace and trims", async () => {
+    assertEqual(normalizeToastText("  Conversation\n  moved\t to Trash  "), "Conversation moved to Trash", "normalized");
+    assertEqual(normalizeToastText(null), "", "null safe");
+  });
+
+  await test("buildActionAuditSummary produces deterministic summary", async () => {
+    assertEqual(buildActionAuditSummary({ trash: 8, archive: 2, delete: 0 }), "archive:2 | trash:8", "sorted non-zero");
+    assertEqual(buildActionAuditSummary({}), "none", "empty");
+  });
+
+  await test("getHistoryStats summarizes run counts accurately", async () => {
+    const stats = getHistoryStats([
+      { mode: "direct", status: "success", totalCount: 15 },
+      { mode: "dry-run", status: "success", totalCount: 99 },
+      { mode: "scan", status: "success", totalCount: 5 },
+      { mode: "direct", status: "error", totalCount: 2 }
+    ]);
+    assertDeepEqual(stats, { totalRuns: 4, dryRuns: 1, scanOnly: 1, errors: 1, totalConversations: 15 }, "accurate totals");
+  });
+
+  await test("deduplicateHistoryEntries removes duplicate IDs while preserving order", async () => {
+    const out = deduplicateHistoryEntries([{ id: "a" }, { id: "b" }, { id: "a" }, { timestamp: "no-id" }]);
+    assertEqual(out.length, 3, "deduped");
+    assertEqual(out[0].id, "a", "order kept");
+  });
+
+  await test("formatDurationMs formats milliseconds and seconds cleanly", async () => {
+    assertEqual(formatDurationMs(420), "420 ms", "sub-second");
+    assertEqual(formatDurationMs(2350), "2.4s", "seconds");
+    assertEqual(formatDurationMs(-5), "0 ms", "negative clamped");
+  });
+
+  await test("supportsClipboardApi detects clipboard writeText availability", async () => {
+    assert(supportsClipboardApi({ clipboard: { writeText() {} } }), "supported");
+    assert(!supportsClipboardApi({}), "missing clipboard");
+    assert(!supportsClipboardApi(null), "null safe");
+  });
+
+  await test("parseVersionTag parses semver tags and rejects invalid strings", async () => {
+    assertDeepEqual(parseVersionTag("v2.3.1-beta.1"), { major: 2, minor: 3, patch: 1, prerelease: "beta.1" }, "prerelease");
+    assertEqual(parseVersionTag("not-a-version"), null, "invalid returns null");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

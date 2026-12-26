@@ -55,6 +55,7 @@
             <div class="card-header">
               <h2>Folders to clean</h2>
               <div class="folder-actions">
+                <button id="select-all-categories" class="link-btn" type="button">Categories</button>
                 <button id="clear-all-targets" class="link-btn" type="button">Clear all</button>
                 <button id="select-default-folders" class="link-btn" type="button">Reset targets</button>
               </div>
@@ -148,9 +149,9 @@
             </div>
 
             <details id="advanced-filters" class="advanced-filters">
-              <summary>Build your Gmail search</summary>
+              <summary>Build your Gmail search <span id="active-filter-badge" class="pill" hidden></span></summary>
               <div class="filter-controls">
-                <p class="field-help">Choose filters to refine the selected folders before scanning.</p>
+                <p class="field-help">Choose filters to refine the selected folders before scanning. <button id="reset-filters-btn" class="link-btn" type="button">Reset filters</button></p>
                 <label class="toggle-row">
                   <span>Exclude starred conversations</span>
                   <input id="exclude-starred-toggle" type="checkbox">
@@ -347,6 +348,7 @@
             <button id="cancel-clear-history" class="link-btn" type="button">Cancel</button>
             <button id="confirm-clear-history" class="link-btn" type="button">Confirm clear</button>
           </div>
+          <p id="history-stats" class="helper-text"></p>
           <div class="custom-label-controls">
             <input id="history-search-input" type="search" placeholder="Search history…" aria-label="Search activity history">
             <select id="history-status-filter" aria-label="Filter history status">
