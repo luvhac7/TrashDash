@@ -40,6 +40,8 @@ def validate_manifest_and_assets():
     popup = manifest.get("action", {}).get("default_popup")
     assert popup and os.path.isfile(os.path.join(EXT_DIR, popup)), f"Missing popup: {popup}"
     assert os.path.isfile(os.path.join(EXT_DIR, "content.js")), "Missing content.js"
+    for extra_page in ("sidepanel.html", "settings.html", "permissions.html"):
+        assert os.path.isfile(os.path.join(EXT_DIR, extra_page)), f"Missing {extra_page}"
     assert not os.path.exists(os.path.join(EXT_DIR, "background.js")), "Old background.js should be removed"
 
     for size_str, rel_path in manifest.get("icons", {}).items():

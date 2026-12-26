@@ -1074,3 +1074,28 @@ body.side-panel-mode .results-card .breakdown-list {
   align-items: center;
   gap: 4px;
 }
+
+.diagnostics-drawer {
+  padding: 6px 14px;
+  font-size: 11px;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.diagnostics-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.diagnostics-output {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  color: var(--text);
+  font-size: 10.5px;
+  overflow-x: auto;
+}
