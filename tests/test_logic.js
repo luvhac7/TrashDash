@@ -762,6 +762,12 @@ async function runTests() {
     assertDeepEqual(stats, { totalRuns: 4, dryRuns: 1, scanOnly: 1, errors: 1, totalConversations: 15 }, "accurate totals");
   });
 
+  await test("deduplicateHistoryEntries removes duplicate IDs while preserving order", async () => {
+    const out = deduplicateHistoryEntries([{ id: "a" }, { id: "b" }, { id: "a" }, { timestamp: "no-id" }]);
+    assertEqual(out.length, 3, "deduped");
+    assertEqual(out[0].id, "a", "order kept");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

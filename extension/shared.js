@@ -1312,3 +1312,17 @@ export function getHistoryStats(entries) {
   }
   return { totalRuns: list.length, dryRuns, scanOnly, errors, totalConversations };
 }
+
+export function deduplicateHistoryEntries(entries) {
+  const seen = new Set();
+  const result = [];
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    const key = entry?.id ? String(entry.id) : null;
+    if (key && seen.has(key)) {
+      continue;
+    }
+    if (key) seen.add(key);
+    result.push(entry);
+  }
+  return result;
+}
