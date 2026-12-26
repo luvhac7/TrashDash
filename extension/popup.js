@@ -158,6 +158,7 @@ const elements = {
   srAnnouncer: document.querySelector("#sr-announcer"),
   highContrastToggle: document.querySelector("#high-contrast-toggle"),
   compactLayoutToggle: document.querySelector("#compact-layout-toggle"),
+  desktopNotifyToggle: document.querySelector("#desktop-notify-toggle"),
   themeSelect: document.querySelector("#theme-select"),
   localeSelect: document.querySelector("#locale-select"),
   statusWrap: document.querySelector("#status-wrap"),
@@ -869,6 +870,7 @@ function syncFormFromSettings() {
   elements.highContrastToggle.checked = settings.highContrast;
   document.body.classList.toggle("high-contrast", settings.highContrast);
   elements.compactLayoutToggle.checked = settings.compactLayout;
+  elements.desktopNotifyToggle.checked = settings.desktopNotifications;
   document.body.classList.toggle("compact", settings.compactLayout);
   elements.themeSelect.value = settings.theme;
   document.documentElement.dataset.theme = settings.theme;
@@ -1310,6 +1312,9 @@ async function continueScan(progress, retryFailures = false) {
     lastScan = buildScanResult(progress);
     setProgress(false);
     renderScanResults(lastScan);
+    if (!scanCancelled && settings.desktopNotifications && typeof Notification !== "undefined" && Notification.permission === "granted") {
+      new Notification("TrashDash scan complete", { body: `${lastScan.totalDisplay} matching conversation(s).` });
+    }
     if (scanCancelled) {
       setStatus("Scan paused after the current folder. Resume it when ready.", "");
     } else if (progress.failedTargets.length > 0) {
@@ -2006,6 +2011,14 @@ async function init() {
   elements.localeSelect.addEventListener("change", async () => {
     settings = await saveSettings({ locale: elements.localeSelect.value });
     applyLocale();
+  });
+
+  elements.desktopNotifyToggle.addEventListener("change", async () => {
+    const enabled = elements.desktopNotifyToggle.checked;
+    if (enabled && typeof Notification !== "undefined" && Notification.permission === "default") {
+      await Notification.requestPermission?.();
+    }
+    settings = await saveSettings({ desktopNotifications: enabled });
   });
 
   elements.compactLayoutToggle.addEventListener("change", async () => {

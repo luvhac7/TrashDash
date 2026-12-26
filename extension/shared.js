@@ -128,6 +128,7 @@ export const DEFAULT_SETTINGS = {
   theme: "system",
   compactLayout: false,
   lastActiveTab: "clean",
+  desktopNotifications: false,
   filters: { ...DEFAULT_SEARCH_FILTERS },
   nonTrashAction: "trash",
   dryRun: false
@@ -682,6 +683,7 @@ export async function getSettings() {
   merged.theme = ["system", "light", "dark"].includes(merged.theme) ? merged.theme : "system";
   merged.compactLayout = Boolean(merged.compactLayout);
   merged.lastActiveTab = merged.lastActiveTab === "history" ? "history" : "clean";
+  merged.desktopNotifications = Boolean(merged.desktopNotifications);
   merged.dryRun = Boolean(merged.dryRun);
   return merged;
 }
@@ -736,6 +738,7 @@ export async function saveSettings(partial) {
   next.theme = ["system", "light", "dark"].includes(next.theme) ? next.theme : "system";
   next.compactLayout = Boolean(next.compactLayout);
   next.lastActiveTab = next.lastActiveTab === "history" ? "history" : "clean";
+  next.desktopNotifications = Boolean(next.desktopNotifications);
   next.dryRun = Boolean(next.dryRun);
   await chrome.storage.local.set({ settings: next });
   return next;
