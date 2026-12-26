@@ -1134,3 +1134,15 @@ export function migrateSettings(raw) {
   }
   return obj;
 }
+
+export function buildPrivacyDiagnostics({ settingsCount = 0, historyCount = 0, hasPendingScan = false } = {}) {
+  return {
+    oauthConfigured: false,
+    externalNetworkCalls: 0,
+    readsMessageBodies: false,
+    storageScope: "chrome.storage.local",
+    settingsKeys: settingsCount,
+    historyEntries: historyCount,
+    hasPendingScan: Boolean(hasPendingScan)
+  };
+}

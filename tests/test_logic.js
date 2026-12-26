@@ -623,6 +623,14 @@ async function runTests() {
     assertEqual(migrated.historyEnabled, true, "default historyEnabled set");
   });
 
+  await test("buildPrivacyDiagnostics reports zero external calls and local storage", async () => {
+    const diag = buildPrivacyDiagnostics({ settingsCount: 10, historyCount: 3, hasPendingScan: false });
+    assertEqual(diag.oauthConfigured, false, "no oauth");
+    assertEqual(diag.externalNetworkCalls, 0, "no network");
+    assertEqual(diag.readsMessageBodies, false, "no bodies");
+    assertEqual(diag.storageScope, "chrome.storage.local", "local storage");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
