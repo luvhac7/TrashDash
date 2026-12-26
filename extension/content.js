@@ -467,6 +467,13 @@
       return false;
     }
 
+    if (message.type === "OPEN_TRASH_FOR_RESTORE") {
+      navigateToSearch(message.query || "in:trash")
+        .then((result) => sendResponse({ ok: true, result }))
+        .catch((error) => sendResponse({ ok: false, error: error.message }));
+      return true;
+    }
+
     if (message.type === "ACT_ON_QUERY") {
       actOnCurrentQuery(message.query, message.action, message.destinationLabel, message.maxItems)
         .then((result) => sendResponse({ ok: result.ok, result, error: result.error }))

@@ -501,6 +501,11 @@ async function runTests() {
     assertEqual(clampSafetyLimit(50000), 10000, "capped at 10000");
   });
 
+  await test("buildRestoreFromTrashQuery targets Trash safely", async () => {
+    assertEqual(buildRestoreFromTrashQuery(14), "in:trash older_than:14d", "trash restore query");
+    assertEqual(buildRestoreFromTrashQuery(0), "in:trash older_than:1d", "clamps days");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

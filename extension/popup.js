@@ -41,7 +41,8 @@ import {
   requiresTypedConfirmation,
   isScanFresh,
   applyPostScanGuard,
-  clampSafetyLimit
+  clampSafetyLimit,
+  buildRestoreFromTrashQuery
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -141,6 +142,7 @@ const elements = {
   cancelConfirm: document.querySelector("#cancel-confirm"),
   confirmCleanup: document.querySelector("#confirm-cleanup"),
   undoTrashBtn: document.querySelector("#undo-trash-btn"),
+  restoreTrashBtn: document.querySelector("#restore-trash-btn"),
   status: document.querySelector("#status"),
   historyList: document.querySelector("#history-list"),
   exportHistory: document.querySelector("#export-history"),
@@ -1942,6 +1944,11 @@ async function init() {
     updateActionButtonLabel();
   });
   elements.confirmCleanup.addEventListener("click", () => void executeCleanup());
+  elements.restoreTrashBtn.addEventListener("click", async () => {
+    await openSearchInGmail(buildRestoreFromTrashQuery(1), true);
+    setStatus("Opened Trash in a new Gmail tab so you can review and restore conversations.", "success");
+  });
+
   elements.undoTrashBtn.addEventListener("click", async () => {
     if (!activeGmailTab) {
       return;
