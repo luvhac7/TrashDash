@@ -713,6 +713,12 @@ async function runTests() {
     assertEqual(countSelectedTargets({}), 0, "empty");
   });
 
+  await test("isPermanentAction flags only permanent deletion", async () => {
+    assert(isPermanentAction("delete"), "delete is permanent");
+    assert(!isPermanentAction("trash"), "trash is recoverable");
+    assert(!isPermanentAction("archive"), "archive is safe");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
