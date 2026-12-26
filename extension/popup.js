@@ -57,7 +57,9 @@ import {
   HISTORY_EXPORT_FIELDS,
   buildPrivacyDiagnostics,
   buildSanitizedSupportReport,
-  evaluateManualUpdateCheck
+  evaluateManualUpdateCheck,
+  checkBrowserCompatibility,
+  isSupportedChromiumBrowser
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -1820,6 +1822,16 @@ async function init() {
   await refreshGmailTabState();
   savedScanProgress = await getScanProgress();
   renderResumeState();
+  const compat = checkBrowserCompatibility({
+    hasTabs: Boolean(chrome.tabs?.query),
+    hasScripting: Boolean(chrome.scripting?.executeScript),
+    hasStorage: Boolean(chrome.storage?.local)
+  });
+  if (!compat.compatible) {
+    setStatus(`Missing browser APIs: ${compat.missing.join(", ")}.`, "error");
+  } else if (typeof navigator !== "undefined" && navigator.userAgent && !isSupportedChromiumBrowser(navigator.userAgent)) {
+    setStatus("This browser may not support all Chromium extension features.", "");
+  }
   showDueReminders();
   if (!settings.onboardingCompleted) {
     showOnboarding();
