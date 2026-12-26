@@ -758,3 +758,16 @@ export function sortScanItems(items, byCount = false) {
   }
   return list.sort((left, right) => (Number(right.count) || 0) - (Number(left.count) || 0));
 }
+
+export async function getScanProgress() {
+  const stored = await chrome.storage.local.get("scanProgress");
+  return stored.scanProgress && typeof stored.scanProgress === "object" ? stored.scanProgress : null;
+}
+
+export async function saveScanProgress(progress) {
+  await chrome.storage.local.set({ scanProgress: progress });
+}
+
+export async function clearScanProgress() {
+  await chrome.storage.local.remove("scanProgress");
+}

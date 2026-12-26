@@ -30,6 +30,9 @@ globalThis.chrome = {
       },
       async set(obj) {
         Object.assign(mockStorage, obj);
+      },
+      async remove(key) {
+        delete mockStorage[key];
       }
     }
   }
@@ -375,6 +378,14 @@ async function runTests() {
     const items = [{ label: "A", count: 5 }, { label: "B", count: 40 }, { label: "C", count: 12 }];
     assertDeepEqual(sortScanItems(items, false).map((i) => i.label), ["A", "B", "C"], "folder order");
     assertDeepEqual(sortScanItems(items, true).map((i) => i.label), ["B", "C", "A"], "count desc order");
+  });
+
+  await test("scan progress can be saved, loaded, and cleared locally", async () => {
+    await saveScanProgress({ nextIndex: 1, targets: [{ id: "spam" }, { id: "trash" }], items: [] });
+    const loaded = await getScanProgress();
+    assertEqual(loaded.nextIndex, 1, "nextIndex restored");
+    await clearScanProgress();
+    assertEqual(await getScanProgress(), null, "cleared");
   });
 
   printLog(`All ${passed} unit tests passed.`);

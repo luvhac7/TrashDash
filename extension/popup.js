@@ -27,7 +27,10 @@ import {
   explainResultPrecision,
   buildCountComparison,
   summarizeScanBreakdown,
-  sortScanItems
+  sortScanItems,
+  getScanProgress,
+  saveScanProgress,
+  clearScanProgress
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -95,6 +98,9 @@ const elements = {
   nonTrashAction: document.querySelector("#non-trash-action"),
   dryRunToggle: document.querySelector("#dry-run-toggle"),
   scanButton: document.querySelector("#scan-button"),
+  scanResumeRow: document.querySelector("#scan-resume-row"),
+  resumeScanButton: document.querySelector("#resume-scan-button"),
+  discardScanButton: document.querySelector("#discard-scan-button"),
   progressWrap: document.querySelector("#progress-wrap"),
   progressBar: document.querySelector("#progress-bar"),
   progressText: document.querySelector("#progress-text"),
@@ -128,6 +134,7 @@ let activeGmailTab = null;
 let lastScan = null;
 let busy = false;
 let onboardingStep = 0;
+let savedScanProgress = null;
 
 function setStatus(message, tone = "") {
   elements.status.textContent = message;
@@ -162,6 +169,8 @@ function setProgress(visible, fraction = 0, text = "") {
 function setBusy(isBusy) {
   busy = isBusy;
   elements.scanButton.disabled = isBusy || !activeGmailTab;
+  elements.resumeScanButton.disabled = isBusy || !savedScanProgress;
+  elements.discardScanButton.disabled = isBusy || !savedScanProgress;
   elements.actionButton.disabled = isBusy;
   elements.confirmCleanup.disabled = isBusy ||
     (!elements.permanentOptInRow.hidden && !elements.permanentOptIn.checked);
@@ -811,11 +820,47 @@ function updateAgeFilterAvailability() {
   }
 }
 
+function getScanConfigurationKey(accountUrl) {
+  return JSON.stringify({
+    gmailAccount: settings.gmailAccount,
+    accountIndex: getGmailAccountIndex(accountUrl),
+    folders: settings.folders,
+    customLabels: settings.customLabels,
+    daysOld: settings.daysOld,
+    targetAgeDays: settings.targetAgeDays,
+    folderActions: settings.folderActions,
+    customLabelActions: settings.customLabelActions,
+    destinationLabel: settings.destinationLabel,
+    filters: settings.filters
+  });
+}
+
+function renderResumeState() {
+  const progress = savedScanProgress;
+  const hasTargets = Array.isArray(progress?.targets);
+  const nextIndex = Number.isInteger(progress?.nextIndex) ? progress.nextIndex : 0;
+  const canResume = hasTargets &&
+    (nextIndex < progress.targets.length ||
+      (Array.isArray(progress.failedTargets) && progress.failedTargets.length > 0));
+  elements.scanResumeRow.hidden = !canResume;
+  elements.resumeScanButton.textContent = hasTargets && nextIndex < progress.targets.length
+    ? "Resume scan"
+    : "Retry failed folders";
+  elements.resumeScanButton.disabled = busy || !canResume;
+  elements.discardScanButton.disabled = busy || !canResume;
+}
+
 function invalidateScan() {
   lastScan = null;
   elements.results.hidden = true;
   elements.confirmCard.hidden = true;
   elements.comparisonCard.hidden = true;
+  if (savedScanProgress &&
+      savedScanProgress.configurationKey !== getScanConfigurationKey(activeGmailTab?.url)) {
+    savedScanProgress = null;
+    void clearScanProgress();
+    renderResumeState();
+  }
 }
 
 async function onFolderToggle(folderId, checked) {
@@ -998,40 +1043,33 @@ async function handleScan() {
     return;
   }
 
-  setBusy(true);
-  invalidateScan();
-  setStatus("");
-  setProgress(true, 0.08, "Preparing Gmail tab…");
+  const scanTargets = buildScanTargets(searchFilters);
+  await clearScanProgress();
+  savedScanProgress = {
+    configurationKey: getScanConfigurationKey(activeGmailTab.url),
+    accountLabel: parseGmailAccountLabel(activeGmailTab.url),
+    targets: scanTargets,
+    nextIndex: 0,
+    items: [],
+    failedTargets: [],
+    startedAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+  await continueScan(savedScanProgress);
+}
 
-  try {
-    const enabledFolders = settings.folders
-      .map((id) => FOLDERS.find((folder) => folder.id === id))
-      .filter(Boolean)
-      .map((folder) => {
-        const action = getTargetAction(folder.id, folder.permanentOnly);
-        const ageDays = settings.targetAgeDays[folder.id] || settings.daysOld;
-        const targetFilters = action === "mark-read" ? { ...searchFilters, readState: "any" } : searchFilters;
-        const query = buildGmailQuery(folder.id, ageDays, targetFilters);
-        return {
-          id: folder.id,
-          label: folder.label,
-          query: buildTargetActionQuery(query, action, settings.destinationLabel),
-          action,
-          actionLabel: getActionDisplayName(action),
-          ageDays,
-          ageSummary: getAgeSummary(searchFilters, ageDays),
-          permanent: action === "delete"
-        };
-      });
-    const enabledCustomLabels = settings.customLabels.map((label) => {
-      const id = `custom:${label}`;
-      const action = getTargetAction(id);
-      const ageDays = settings.targetAgeDays[id] || settings.daysOld;
+function buildScanTargets(searchFilters) {
+  const enabledFolders = settings.folders
+    .map((id) => FOLDERS.find((folder) => folder.id === id))
+    .filter(Boolean)
+    .map((folder) => {
+      const action = getTargetAction(folder.id, folder.permanentOnly);
+      const ageDays = settings.targetAgeDays[folder.id] || settings.daysOld;
       const targetFilters = action === "mark-read" ? { ...searchFilters, readState: "any" } : searchFilters;
-      const query = buildCustomLabelQuery(label, ageDays, targetFilters);
+      const query = buildGmailQuery(folder.id, ageDays, targetFilters);
       return {
-        id,
-        label,
+        id: folder.id,
+        label: folder.label,
         query: buildTargetActionQuery(query, action, settings.destinationLabel),
         action,
         actionLabel: getActionDisplayName(action),
@@ -1040,72 +1078,129 @@ async function handleScan() {
         permanent: action === "delete"
       };
     });
-    const scanTargets = [...enabledFolders, ...enabledCustomLabels];
+  const enabledCustomLabels = settings.customLabels.map((label) => {
+    const id = `custom:${label}`;
+    const action = getTargetAction(id);
+    const ageDays = settings.targetAgeDays[id] || settings.daysOld;
+    const targetFilters = action === "mark-read" ? { ...searchFilters, readState: "any" } : searchFilters;
+    const query = buildCustomLabelQuery(label, ageDays, targetFilters);
+    return {
+      id,
+      label,
+      query: buildTargetActionQuery(query, action, settings.destinationLabel),
+      action,
+      actionLabel: getActionDisplayName(action),
+      ageDays,
+      ageSummary: getAgeSummary(searchFilters, ageDays),
+      permanent: action === "delete"
+    };
+  });
+  return [...enabledFolders, ...enabledCustomLabels];
+}
 
-    const items = [];
-    let totalCount = 0;
-    let approximate = false;
+function createScanItem(target, result) {
+  return {
+    ...target,
+    count: result.count,
+    approximate: Boolean(result.approximate),
+    display: result.display
+  };
+}
 
-    for (let i = 0; i < scanTargets.length; i += 1) {
-      const folder = scanTargets[i];
-      const { query } = folder;
-      setProgress(true, 0.1 + (i / scanTargets.length) * 0.85, `Scanning ${folder.label}…`);
+function buildScanResult(progress) {
+  const items = [...progress.items];
+  const totalCount = items.reduce((sum, item) => sum + item.count, 0);
+  const approximate = items.some((item) => item.approximate);
+  return {
+    daysOld: settings.daysOld,
+    ageSummary: getAgeSummary(settings.filters, settings.daysOld),
+    accountLabel: progress.accountLabel,
+    items,
+    failedTargets: [...(progress.failedTargets || [])],
+    totalCount,
+    approximate,
+    totalDisplay: approximate ? `${totalCount.toLocaleString()}+` : totalCount.toLocaleString(),
+    scannedAt: progress.updatedAt
+  };
+}
 
+async function persistScanProgress(progress) {
+  progress.updatedAt = new Date().toISOString();
+  savedScanProgress = progress;
+  await saveScanProgress(progress);
+  renderResumeState();
+}
+
+async function clearCompletedScanProgress() {
+  savedScanProgress = null;
+  await clearScanProgress();
+  renderResumeState();
+}
+
+async function continueScan(progress) {
+  setBusy(true);
+  elements.confirmCard.hidden = true;
+  setStatus("");
+  setProgress(true, 0.04, "Preparing Gmail tab…");
+
+  try {
+    await refreshGmailTabState();
+    if (!activeGmailTab) {
+      throw new Error("The selected Gmail account is not open. Open it and resume the scan.");
+    }
+    while (progress.nextIndex < progress.targets.length) {
+      const index = progress.nextIndex;
+      const target = progress.targets[index];
+      setProgress(true, 0.05 + (index / progress.targets.length) * 0.9, `Scanning ${target.label}…`);
+      await persistScanProgress(progress);
       const response = await sendToGmailTab(activeGmailTab.id, {
         type: "SCAN_QUERY",
-        query
+        query: target.query
       });
       if (!response.ok) {
-        throw new Error(response.error || `Failed to scan ${folder.label}.`);
+        throw new Error(response.error || `Failed to scan ${target.label}.`);
       }
-
-      const result = response.result;
-      totalCount += result.count;
-      if (result.approximate) {
-        approximate = true;
-      }
-
-      items.push({
-        id: folder.id,
-        label: folder.label,
-        query,
-        action: folder.action,
-        actionLabel: folder.actionLabel,
-        ageDays: folder.ageDays,
-        permanent: folder.permanent,
-        count: result.count,
-        approximate: Boolean(result.approximate),
-        display: result.display
-      });
+      progress.items = progress.items.filter((item) => item.id !== target.id);
+      progress.items.push(createScanItem(target, response.result));
+      progress.failedTargets = progress.failedTargets.filter((item) => item.id !== target.id);
+      progress.nextIndex = index + 1;
+      await persistScanProgress(progress);
     }
 
-    lastScan = {
-      daysOld: settings.daysOld,
-      ageSummary: getAgeSummary(searchFilters, settings.daysOld),
-      accountLabel: parseGmailAccountLabel(activeGmailTab.url),
-      items,
-      totalCount,
-      approximate,
-      totalDisplay: approximate ? `${totalCount.toLocaleString()}+` : totalCount.toLocaleString(),
-      scannedAt: new Date().toISOString()
-    };
-
+    lastScan = buildScanResult(progress);
     setProgress(false);
     renderScanResults(lastScan);
-
-    if (totalCount === 0) {
+    if (lastScan.totalCount === 0) {
       setStatus("No conversations match the selected Gmail search filters.", "success");
     } else if (settings.dryRun) {
       setStatus("Dry-run enabled. Review preview or run simulation.", "");
     } else {
       setStatus("Review counts above before confirming cleanup.", "");
     }
+    await clearCompletedScanProgress();
   } catch (error) {
     setProgress(false);
-    setStatus(`Scan failed: ${error.message}`, "error");
+    lastScan = buildScanResult(progress);
+    renderScanResults(lastScan);
+    setStatus(`Scan interrupted: ${error.message}`, "error");
+    await persistScanProgress(progress);
   } finally {
+    setProgress(false);
     setBusy(false);
+    renderResumeState();
   }
+}
+
+async function resumeScan() {
+  if (busy || !savedScanProgress) {
+    return;
+  }
+  if (savedScanProgress.configurationKey !== getScanConfigurationKey(activeGmailTab?.url)) {
+    await clearCompletedScanProgress();
+    setStatus("Saved scan settings changed. Start a new scan to refresh the preview.", "error");
+    return;
+  }
+  await continueScan(savedScanProgress);
 }
 
 function showConfirmDialog() {
@@ -1383,6 +1478,8 @@ async function init() {
   settings = await getSettings();
   syncFormFromSettings();
   await refreshGmailTabState();
+  savedScanProgress = await getScanProgress();
+  renderResumeState();
   showDueReminders();
   if (!settings.onboardingCompleted) {
     showOnboarding();
@@ -1625,6 +1722,11 @@ async function init() {
   });
 
   elements.scanButton.addEventListener("click", () => void handleScan());
+  elements.resumeScanButton.addEventListener("click", () => void resumeScan());
+  elements.discardScanButton.addEventListener("click", async () => {
+    await clearCompletedScanProgress();
+    setStatus("Saved scan progress discarded.", "success");
+  });
   elements.sortResults.addEventListener("change", async () => {
     settings = await saveSettings({ sortResultsByCount: elements.sortResults.value === "count" });
     if (lastScan) {
