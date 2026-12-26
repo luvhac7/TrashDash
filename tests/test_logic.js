@@ -736,6 +736,12 @@ async function runTests() {
     assert(threw, "float rejected");
   });
 
+  await test("isGmailSearchHash validates Gmail search hash fragments", async () => {
+    assert(isGmailSearchHash("#search/in%3Aspam"), "encoded search");
+    assert(!isGmailSearchHash("#inbox"), "inbox is not search");
+    assert(!isGmailSearchHash("#search/"), "empty query rejected");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
