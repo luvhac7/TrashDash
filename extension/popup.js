@@ -51,7 +51,9 @@ import {
   serializeSettingsExport,
   parseImportedSettings,
   filterHistoryEntries,
-  formatHistoryCsv
+  formatHistoryCsv,
+  getHistoryEntryLabel,
+  isAccountSessionMismatch
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -1037,8 +1039,15 @@ function renderScanResults(scan) {
     const meta = document.createElement("div");
     meta.className = "breakdown-meta";
 
+    const includeCheck = document.createElement("input");
+    includeCheck.type = "checkbox";
+    includeCheck.checked = item.selected !== false;
+    includeCheck.setAttribute("aria-label", `Include ${item.label} in cleanup`);
+    includeCheck.addEventListener("change", () => {
+      item.selected = includeCheck.checked;
+    });
     const label = document.createElement("span");
-    label.textContent = `${item.label} · ${item.actionLabel} · ${item.ageSummary}`;
+    label.append(includeCheck, ` ${item.label} · ${item.actionLabel} · ${item.ageSummary}`);
 
     const right = document.createElement("div");
     right.className = "breakdown-right";
@@ -1330,6 +1339,18 @@ async function continueScan(progress, retryFailures = false) {
     lastScan = buildScanResult(progress);
     setProgress(false);
     renderScanResults(lastScan);
+    if (!scanCancelled && settings.recordScanHistory) {
+      await appendHistory({
+        id: `${Date.now()}-scan`,
+        timestamp: new Date().toISOString(),
+        mode: "scan",
+        status: "success",
+        daysOld: lastScan.daysOld,
+        ageSummary: lastScan.ageSummary,
+        folders: lastScan.items.map((item) => item.label),
+        totalCount: lastScan.totalCount
+      });
+    }
     if (!scanCancelled && settings.desktopNotifications && typeof Notification !== "undefined" && Notification.permission === "granted") {
       new Notification("TrashDash scan complete", { body: `${lastScan.totalDisplay} matching conversation(s).` });
     }
@@ -1438,7 +1459,7 @@ function showConfirmDialog() {
     return;
   }
 
-  const activeItems = lastScan.items.filter((item) => item.count > 0);
+  const activeItems = lastScan.items.filter((item) => item.count > 0 && item.selected !== false);
   const countsByAction = new Map();
   for (const item of activeItems) {
     countsByAction.set(item.action, (countsByAction.get(item.action) || 0) + item.count);
@@ -1483,7 +1504,7 @@ async function executeCleanup() {
   }
 
   const currentScan = lastScan;
-  const targets = currentScan.items.filter((item) => item.count > 0);
+  const targets = currentScan.items.filter((item) => item.count > 0 && item.selected !== false);
 
   if (settings.dryRun) {
     await appendHistory({
@@ -1520,6 +1541,10 @@ async function executeCleanup() {
   await refreshGmailTabState();
   if (!activeGmailTab) {
     setStatus("Gmail tab was closed. Reopen Gmail and scan again.", "error");
+    return;
+  }
+  if (isAccountSessionMismatch(currentScan.accountLabel, activeGmailTab.url)) {
+    setStatus("The active Gmail account changed since this scan. Re-scan before acting.", "error");
     return;
   }
 
@@ -1708,7 +1733,7 @@ async function renderHistory() {
     badge.className = `history-badge ${
       entry.status === "error" ? "error" : isDry ? "dry" : "success"
     }`;
-    badge.textContent = entry.status === "error" ? "Stopped" : isDry ? "Dry-run" : "Cleaned";
+    badge.textContent = getHistoryEntryLabel(entry);
 
     const time = document.createElement("span");
     time.className = "history-time";
