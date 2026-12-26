@@ -53,7 +53,8 @@ import {
   filterHistoryEntries,
   formatHistoryCsv,
   getHistoryEntryLabel,
-  isAccountSessionMismatch
+  isAccountSessionMismatch,
+  HISTORY_EXPORT_FIELDS
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -179,6 +180,7 @@ const elements = {
   historyRetentionInput: document.querySelector("#history-retention-input"),
   historySearchInput: document.querySelector("#history-search-input"),
   historyStatusFilter: document.querySelector("#history-status-filter"),
+  exportFieldsList: document.querySelector("#export-fields-list"),
   historyList: document.querySelector("#history-list"),
   exportHistory: document.querySelector("#export-history"),
   exportHistoryCsv: document.querySelector("#export-history-csv"),
@@ -715,6 +717,26 @@ function readSearchFiltersFromForm() {
   });
 }
 
+function renderExportFieldChoices() {
+  elements.exportFieldsList.textContent = "";
+  for (const field of HISTORY_EXPORT_FIELDS) {
+    const label = document.createElement("label");
+    label.className = "export-field-chip";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = settings.exportFields.includes(field);
+    checkbox.addEventListener("change", async () => {
+      const next = checkbox.checked
+        ? [...new Set([...settings.exportFields, field])]
+        : settings.exportFields.filter((item) => item !== field);
+      settings = await saveSettings({ exportFields: next });
+      renderExportFieldChoices();
+    });
+    label.append(checkbox, ` ${field}`);
+    elements.exportFieldsList.append(label);
+  }
+}
+
 function renderProfiles() {
   const selected = elements.profileSelect.value;
   elements.profileSelect.textContent = "";
@@ -892,6 +914,7 @@ function syncFormFromSettings() {
   elements.desktopNotifyToggle.checked = settings.desktopNotifications;
   elements.historyEnabledToggle.checked = settings.historyEnabled;
   elements.historyRetentionInput.value = String(settings.historyRetentionDays);
+  renderExportFieldChoices();
   document.body.classList.toggle("compact", settings.compactLayout);
   elements.themeSelect.value = settings.theme;
   document.documentElement.dataset.theme = settings.theme;

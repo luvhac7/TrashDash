@@ -1060,3 +1060,17 @@ body.side-panel-mode {
 body.side-panel-mode .results-card .breakdown-list {
   max-height: 60vh;
 }
+
+.export-fields-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 11px;
+}
+
+.export-field-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
