@@ -96,6 +96,7 @@ const elements = {
   addCustomLabel: document.querySelector("#add-custom-label"),
   labelSearchInput: document.querySelector("#label-search-input"),
   customLabelList: document.querySelector("#custom-label-list"),
+  selectAllCategories: document.querySelector("#select-all-categories"),
   clearAllTargets: document.querySelector("#clear-all-targets"),
   maxPerRun: document.querySelector("#max-per-run-input"),
   safetyLimit: document.querySelector("#safety-limit-input"),
@@ -1908,6 +1909,13 @@ async function init() {
     syncFormFromSettings();
     invalidateScan();
     setStatus("Search filters reset to defaults.", "success");
+  });
+  elements.selectAllCategories.addEventListener("click", async () => {
+    const catIds = FOLDERS.filter((folder) => !folder.permanentOnly).map((folder) => folder.id);
+    settings = await saveSettings({ folders: [...new Set([...settings.folders, ...catIds])] });
+    invalidateScan();
+    renderFolders();
+    setStatus("Added all Gmail categories to scan targets.", "success");
   });
   elements.clearAllTargets.addEventListener("click", async () => {
     settings = await saveSettings({ folders: [], customLabels: [] });
