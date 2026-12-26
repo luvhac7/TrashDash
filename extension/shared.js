@@ -1256,3 +1256,7 @@ export function countSelectedTargets(settingsObj = {}) {
   const labels = Array.isArray(settingsObj?.customLabels) ? settingsObj.customLabels.length : 0;
   return folders + labels;
 }
+
+export function isPermanentAction(action) {
+  return action === "delete";
+}
