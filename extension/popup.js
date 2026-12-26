@@ -402,6 +402,7 @@ function switchTab(target) {
   if (target === "history") {
     void renderHistory();
   }
+  void saveSettings({ lastActiveTab: target });
 }
 
 function hasNonTrashFolderSelected() {
@@ -1725,7 +1726,11 @@ async function init() {
   if (!settings.onboardingCompleted) {
     showOnboarding();
   }
-  void renderHistory();
+  if (settings.lastActiveTab === "history") {
+    switchTab("history");
+  } else {
+    void renderHistory();
+  }
 
   elements.openGmailBtn.addEventListener("click", () => {
     void openSelectedGmail();
