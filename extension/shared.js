@@ -787,3 +787,12 @@ export async function saveScanProgress(progress) {
 export async function clearScanProgress() {
   await chrome.storage.local.remove("scanProgress");
 }
+
+export function formatPartialFailureReport(failures) {
+  if (!Array.isArray(failures) || failures.length === 0) {
+    return "";
+  }
+  return failures
+    .map((item) => `${item.label}: ${item.error || "Unknown error"} (${item.processedCount || 0} processed)`)
+    .join("; ");
+}

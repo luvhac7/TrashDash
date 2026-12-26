@@ -406,6 +406,14 @@ async function runTests() {
     );
   });
 
+  await test("formatPartialFailureReport summarizes per-folder errors", async () => {
+    assertEqual(formatPartialFailureReport([]), "", "empty");
+    assert(
+      formatPartialFailureReport([{ label: "Spam", processedCount: 5, error: "timeout" }]).includes("Spam: timeout (5 processed)"),
+      "formatted failure"
+    );
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
