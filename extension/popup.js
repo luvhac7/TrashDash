@@ -44,7 +44,8 @@ import {
   clampSafetyLimit,
   buildRestoreFromTrashQuery,
   formatDryRunSummary,
-  buildCompletionReport
+  buildCompletionReport,
+  translateUi
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -152,6 +153,7 @@ const elements = {
   completionReportText: document.querySelector("#completion-report-text"),
   srAnnouncer: document.querySelector("#sr-announcer"),
   highContrastToggle: document.querySelector("#high-contrast-toggle"),
+  localeSelect: document.querySelector("#locale-select"),
   status: document.querySelector("#status"),
   historyList: document.querySelector("#history-list"),
   exportHistory: document.querySelector("#export-history"),
@@ -165,6 +167,14 @@ let busy = false;
 let onboardingStep = 0;
 let savedScanProgress = null;
 let scanCancelled = false;
+
+function applyLocale() {
+  document.documentElement.lang = settings.locale || "en";
+  elements.scanButton.textContent = translateUi("scan", settings.locale);
+  for (const tab of elements.tabs) {
+    tab.textContent = translateUi(tab.dataset.tab === "history" ? "historyTab" : "cleanTab", settings.locale);
+  }
+}
 
 function announce(message) {
   if (!elements.srAnnouncer) return;
@@ -846,6 +856,8 @@ function syncFormFromSettings() {
   elements.readOnlyToggle.checked = settings.readOnlyMode;
   elements.highContrastToggle.checked = settings.highContrast;
   document.body.classList.toggle("high-contrast", settings.highContrast);
+  elements.localeSelect.value = settings.locale;
+  applyLocale();
   elements.dryRunToggle.checked = settings.dryRun;
   elements.excludeStarred.checked = settings.filters.excludeStarred;
   elements.excludeImportant.checked = settings.filters.excludeImportant;
@@ -1947,6 +1959,11 @@ async function init() {
   elements.deduplicateTargetsToggle.addEventListener("change", async () => {
     settings = await saveSettings({ deduplicateTargets: elements.deduplicateTargetsToggle.checked });
     invalidateScan();
+  });
+
+  elements.localeSelect.addEventListener("change", async () => {
+    settings = await saveSettings({ locale: elements.localeSelect.value });
+    applyLocale();
   });
 
   elements.highContrastToggle.addEventListener("change", async () => {

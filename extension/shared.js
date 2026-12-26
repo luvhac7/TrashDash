@@ -124,6 +124,7 @@ export const DEFAULT_SETTINGS = {
   deduplicateTargets: true,
   readOnlyMode: false,
   highContrast: false,
+  locale: "en",
   filters: { ...DEFAULT_SEARCH_FILTERS },
   nonTrashAction: "trash",
   dryRun: false
@@ -674,6 +675,7 @@ export async function getSettings() {
   merged.deduplicateTargets = merged.deduplicateTargets !== false;
   merged.readOnlyMode = Boolean(merged.readOnlyMode);
   merged.highContrast = Boolean(merged.highContrast);
+  merged.locale = normalizeLocale(merged.locale);
   merged.dryRun = Boolean(merged.dryRun);
   return merged;
 }
@@ -724,6 +726,7 @@ export async function saveSettings(partial) {
   next.deduplicateTargets = next.deduplicateTargets !== false;
   next.readOnlyMode = Boolean(next.readOnlyMode);
   next.highContrast = Boolean(next.highContrast);
+  next.locale = normalizeLocale(next.locale);
   next.dryRun = Boolean(next.dryRun);
   await chrome.storage.local.set({ settings: next });
   return next;
@@ -957,4 +960,21 @@ export function buildCompletionReport({ actionTotals = {}, completedTargets = []
       (partialFailures.length ? ` with ${partialFailures.length} failure(s)` : "") +
       (limitReached ? " (run limit reached)" : "") + "."
   };
+}
+
+export const SUPPORTED_LOCALES = ["en", "es", "ar"];
+
+export const UI_STRINGS = {
+  en: { scan: "Scan open Gmail tab", cleanTab: "Clean", historyTab: "History" },
+  es: { scan: "Escanear pestaña de Gmail", cleanTab: "Limpiar", historyTab: "Historial" },
+  ar: { scan: "فحص تبويب Gmail المفتوح", cleanTab: "تنظيف", historyTab: "السجل" }
+};
+
+export function normalizeLocale(locale) {
+  return SUPPORTED_LOCALES.includes(locale) ? locale : "en";
+}
+
+export function translateUi(key, locale = "en") {
+  const safe = normalizeLocale(locale);
+  return UI_STRINGS[safe]?.[key] || UI_STRINGS.en[key] || key;
 }
