@@ -111,6 +111,7 @@ export const DEFAULT_SETTINGS = {
   targetAgeDays: {},
   agePresets: [],
   maxPerRun: 500,
+  safetyLimit: 1000,
   destinationLabel: "",
   reminderDays: {},
   lastCleanedAt: {},
@@ -658,6 +659,7 @@ export async function getSettings() {
   merged.targetAgeDays = normalizeTargetAgeDays(storedSettings.targetAgeDays, merged.customLabels);
   merged.agePresets = normalizeAgePresets(merged.agePresets);
   merged.maxPerRun = normalizeActionLimit(merged.maxPerRun);
+  merged.safetyLimit = clampSafetyLimit(merged.safetyLimit);
   merged.destinationLabel = normalizeDestinationLabel(merged.destinationLabel);
   merged.reminderDays = normalizeReminderMap(storedSettings.reminderDays, merged.customLabels);
   merged.lastCleanedAt = normalizeLastCleanedAt(storedSettings.lastCleanedAt, merged.customLabels);
@@ -705,6 +707,7 @@ export async function saveSettings(partial) {
   next.targetAgeDays = normalizeTargetAgeDays(next.targetAgeDays, next.customLabels);
   next.agePresets = normalizeAgePresets(next.agePresets);
   next.maxPerRun = normalizeActionLimit(next.maxPerRun);
+  next.safetyLimit = clampSafetyLimit(next.safetyLimit);
   next.destinationLabel = normalizeDestinationLabel(next.destinationLabel);
   next.reminderDays = normalizeReminderMap(next.reminderDays, next.customLabels);
   next.lastCleanedAt = normalizeLastCleanedAt(next.lastCleanedAt, next.customLabels);
@@ -910,4 +913,12 @@ export function applyPostScanGuard(query, scannedAtIso) {
   const m = String(nextDay.getUTCMonth() + 1).padStart(2, "0");
   const d = String(nextDay.getUTCDate()).padStart(2, "0");
   return `${query} before:${y}/${m}/${d}`;
+}
+
+export function clampSafetyLimit(value) {
+  const num = Number.parseInt(value, 10);
+  if (!Number.isFinite(num) || num < 10) {
+    return 1000;
+  }
+  return Math.min(num, 10000);
 }
