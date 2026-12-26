@@ -600,6 +600,15 @@ async function runTests() {
     assert(csv.includes('bad, ""quoted""'), "escaped quotes and commas");
   });
 
+  await test("normalizeExportFields keeps only allowed unique fields", async () => {
+    assertDeepEqual(
+      normalizeExportFields(["timestamp", "bogus", "timestamp", "error"]),
+      ["timestamp", "error"],
+      "sanitized unique fields"
+    );
+    assert(normalizeExportFields([]).includes("timestamp"), "falls back when empty");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
