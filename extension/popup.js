@@ -975,6 +975,28 @@ function renderScanResults(scan) {
     elements.breakdownList.append(row);
   }
 
+  for (const failed of scan.failedTargets || []) {
+    const row = document.createElement("div");
+    row.className = "breakdown-row scan-failed-row";
+    const meta = document.createElement("div");
+    meta.className = "breakdown-meta";
+    const label = document.createElement("span");
+    label.textContent = `${failed.label} · scan failed`;
+    const retry = document.createElement("button");
+    retry.className = "open-link-btn";
+    retry.type = "button";
+    retry.textContent = "Retry";
+    retry.title = `Retry scanning ${failed.label}`;
+    retry.disabled = busy;
+    retry.addEventListener("click", () => void retrySingleTarget(failed.id));
+    meta.append(label, retry);
+    const error = document.createElement("p");
+    error.className = "field-help";
+    error.textContent = failed.error;
+    row.append(meta, error);
+    elements.breakdownList.append(row);
+  }
+
   elements.comparisonList.textContent = "";
   for (const comparison of scan.comparison || []) {
     const row = document.createElement("div");
@@ -1140,7 +1162,7 @@ async function clearCompletedScanProgress() {
   renderResumeState();
 }
 
-async function continueScan(progress) {
+async function continueScan(progress, retryFailures = false) {
   scanCancelled = false;
   setBusy(true);
   elements.confirmCard.hidden = true;
@@ -1157,18 +1179,29 @@ async function continueScan(progress) {
       const target = progress.targets[index];
       setProgress(true, 0.05 + (index / progress.targets.length) * 0.9, `Scanning ${target.label}…`);
       await persistScanProgress(progress);
-      const response = await sendToGmailTab(activeGmailTab.id, {
-        type: "SCAN_QUERY",
-        query: target.query
-      });
-      if (!response.ok) {
-        throw new Error(response.error || `Failed to scan ${target.label}.`);
+      try {
+        const response = await sendToGmailTab(activeGmailTab.id, {
+          type: "SCAN_QUERY",
+          query: target.query
+        });
+        if (!response.ok) {
+          throw new Error(response.error || `Failed to scan ${target.label}.`);
+        }
+        progress.items = progress.items.filter((item) => item.id !== target.id);
+        progress.items.push(createScanItem(target, response.result));
+        progress.failedTargets = progress.failedTargets.filter((item) => item.id !== target.id);
+      } catch (error) {
+        progress.failedTargets = [
+          ...progress.failedTargets.filter((item) => item.id !== target.id),
+          { ...target, error: error.message }
+        ];
       }
-      progress.items = progress.items.filter((item) => item.id !== target.id);
-      progress.items.push(createScanItem(target, response.result));
-      progress.failedTargets = progress.failedTargets.filter((item) => item.id !== target.id);
       progress.nextIndex = index + 1;
       await persistScanProgress(progress);
+    }
+
+    if (retryFailures && !scanCancelled && progress.nextIndex >= progress.targets.length) {
+      await retryFailedTargets(progress, false);
     }
 
     lastScan = buildScanResult(progress);
@@ -1176,6 +1209,8 @@ async function continueScan(progress) {
     renderScanResults(lastScan);
     if (scanCancelled) {
       setStatus("Scan paused after the current folder. Resume it when ready.", "");
+    } else if (progress.failedTargets.length > 0) {
+      setStatus(`Scan finished with ${progress.failedTargets.length} failed target(s). Retry individually or resume.`, "error");
     } else if (lastScan.totalCount === 0) {
       setStatus("No conversations match the selected Gmail search filters.", "success");
     } else if (settings.dryRun) {
@@ -1183,7 +1218,7 @@ async function continueScan(progress) {
     } else {
       setStatus("Review counts above before confirming cleanup.", "");
     }
-    if (!scanCancelled) {
+    if (!scanCancelled && progress.failedTargets.length === 0) {
       await clearCompletedScanProgress();
     }
   } catch (error) {
@@ -1208,7 +1243,59 @@ async function resumeScan() {
     setStatus("Saved scan settings changed. Start a new scan to refresh the preview.", "error");
     return;
   }
-  await continueScan(savedScanProgress);
+  await continueScan(savedScanProgress, true);
+}
+
+async function retryFailedTargets(progress, singleTargetId) {
+  const targets = progress.failedTargets.filter(
+    (target) => !singleTargetId || target.id === singleTargetId
+  );
+  for (const target of targets) {
+    if (scanCancelled) {
+      break;
+    }
+    setProgress(true, 0.95, `Retrying ${target.label}…`);
+    try {
+      const response = await sendToGmailTab(activeGmailTab.id, {
+        type: "SCAN_QUERY",
+        query: target.query
+      });
+      if (!response.ok) {
+        throw new Error(response.error || `Failed to scan ${target.label}.`);
+      }
+      progress.items = progress.items.filter((item) => item.id !== target.id);
+      progress.items.push(createScanItem(target, response.result));
+      progress.failedTargets = progress.failedTargets.filter((item) => item.id !== target.id);
+    } catch (error) {
+      progress.failedTargets = progress.failedTargets.map((failed) =>
+        failed.id === target.id ? { ...failed, error: error.message } : failed
+      );
+    }
+    await persistScanProgress(progress);
+  }
+}
+
+async function retrySingleTarget(targetId) {
+  if (busy || !savedScanProgress || !activeGmailTab) {
+    return;
+  }
+  scanCancelled = false;
+  setBusy(true);
+  try {
+    await retryFailedTargets(savedScanProgress, targetId);
+    lastScan = buildScanResult(savedScanProgress);
+    renderScanResults(lastScan);
+    if (savedScanProgress.failedTargets.length === 0 &&
+        savedScanProgress.nextIndex >= savedScanProgress.targets.length) {
+      await clearCompletedScanProgress();
+      setStatus("All scan targets completed.", "success");
+    } else {
+      setStatus("The target could not be scanned. Retry it or resume the scan.", "error");
+    }
+  } finally {
+    setBusy(false);
+    renderResumeState();
+  }
 }
 
 function showConfirmDialog() {
