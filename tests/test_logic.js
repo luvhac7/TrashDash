@@ -780,6 +780,11 @@ async function runTests() {
     assert(!supportsClipboardApi(null), "null safe");
   });
 
+  await test("parseVersionTag parses semver tags and rejects invalid strings", async () => {
+    assertDeepEqual(parseVersionTag("v2.3.1-beta.1"), { major: 2, minor: 3, patch: 1, prerelease: "beta.1" }, "prerelease");
+    assertEqual(parseVersionTag("not-a-version"), null, "invalid returns null");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

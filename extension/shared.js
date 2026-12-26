@@ -1337,3 +1337,16 @@ export function formatDurationMs(ms) {
 export function supportsClipboardApi(navObj = typeof navigator !== "undefined" ? navigator : null) {
   return Boolean(navObj?.clipboard && typeof navObj.clipboard.writeText === "function");
 }
+
+export function parseVersionTag(tag) {
+  const match = String(tag ?? "").trim().match(/^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/);
+  if (!match) {
+    return null;
+  }
+  return {
+    major: Number.parseInt(match[1], 10),
+    minor: Number.parseInt(match[2], 10),
+    patch: Number.parseInt(match[3], 10),
+    prerelease: match[4] || ""
+  };
+}
