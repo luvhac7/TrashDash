@@ -1260,3 +1260,16 @@ export function countSelectedTargets(settingsObj = {}) {
 export function isPermanentAction(action) {
   return action === "delete";
 }
+
+export function formatReminderSummary(intervalDays, lastCleanedIso, nowMs = Date.now()) {
+  const interval = Number.parseInt(intervalDays, 10);
+  if (!Number.isFinite(interval) || interval < 1) {
+    return "";
+  }
+  const lastMs = Date.parse(lastCleanedIso || "");
+  if (Number.isNaN(lastMs)) {
+    return `Every ${interval}d · due now`;
+  }
+  const daysLeft = Math.ceil((lastMs + interval * 86400000 - nowMs) / 86400000);
+  return daysLeft <= 0 ? `Every ${interval}d · due now` : `Every ${interval}d · ${daysLeft}d left`;
+}
