@@ -307,7 +307,10 @@
             <h3>Completion report</h3>
             <p id="completion-report-text"></p>
           </section>
-          <p id="status" class="status" role="status" aria-live="polite"></p>
+          <div id="status-wrap" class="status-wrap" hidden>
+            <p id="status" class="status" role="status" aria-live="polite"></p>
+            <button id="dismiss-status-btn" class="link-btn" type="button" aria-label="Dismiss notification">Dismiss</button>
+          </div>
         </section>
 
         <!-- History Tab -->
