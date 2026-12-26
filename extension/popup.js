@@ -901,7 +901,14 @@ function renderScanResults(scan) {
     fill.style.width = `${item.count > 0 ? Math.max(4, Math.round((item.count / maxCount) * 100)) : 0}%`;
     track.append(fill);
 
-    row.append(meta, track);
+    const queryDetails = document.createElement("details");
+    queryDetails.className = "query-details";
+    const querySummary = document.createElement("summary");
+    querySummary.textContent = "Search query";
+    const queryCode = document.createElement("code");
+    queryCode.textContent = item.query;
+    queryDetails.append(querySummary, queryCode);
+    row.append(meta, track, queryDetails);
     elements.breakdownList.append(row);
   }
 
