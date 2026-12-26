@@ -47,7 +47,13 @@ import {
   buildCompletionReport,
   translateUi,
   getLocaleDirection,
-  formatBadgeCount
+  formatBadgeCount,
+  serializeSettingsExport,
+  parseImportedSettings,
+  filterHistoryEntries,
+  formatHistoryCsv,
+  getHistoryEntryLabel,
+  isAccountSessionMismatch
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -91,6 +97,9 @@ const elements = {
   profileSelect: document.querySelector("#profile-select"),
   profileName: document.querySelector("#profile-name-input"),
   saveProfile: document.querySelector("#save-profile"),
+  exportSettingsBtn: document.querySelector("#export-settings-btn"),
+  importSettingsBtn: document.querySelector("#import-settings-btn"),
+  importSettingsInput: document.querySelector("#import-settings-input"),
   removeProfile: document.querySelector("#remove-profile"),
   gmailAccount: document.querySelector("#gmail-account-select"),
   customQuery: document.querySelector("#custom-query-input"),
@@ -131,6 +140,8 @@ const elements = {
   results: document.querySelector("#results"),
   resultsAgePill: document.querySelector("#results-age-pill"),
   sortResults: document.querySelector("#sort-results-select"),
+  previewTourBanner: document.querySelector("#preview-tour-banner"),
+  dismissPreviewTour: document.querySelector("#dismiss-preview-tour"),
   resultActionSummary: document.querySelector("#result-action-summary"),
   breakdownList: document.querySelector("#breakdown-list"),
   approxExplanation: document.querySelector("#approx-explanation"),
@@ -164,8 +175,15 @@ const elements = {
   statusWrap: document.querySelector("#status-wrap"),
   dismissStatusBtn: document.querySelector("#dismiss-status-btn"),
   status: document.querySelector("#status"),
+  historyEnabledToggle: document.querySelector("#history-enabled-toggle"),
+  historySearchInput: document.querySelector("#history-search-input"),
+  historyStatusFilter: document.querySelector("#history-status-filter"),
   historyList: document.querySelector("#history-list"),
   exportHistory: document.querySelector("#export-history"),
+  exportHistoryCsv: document.querySelector("#export-history-csv"),
+  clearHistoryConfirm: document.querySelector("#clear-history-confirm"),
+  cancelClearHistory: document.querySelector("#cancel-clear-history"),
+  confirmClearHistory: document.querySelector("#confirm-clear-history"),
   clearHistory: document.querySelector("#clear-history")
 };
 
@@ -871,6 +889,7 @@ function syncFormFromSettings() {
   document.body.classList.toggle("high-contrast", settings.highContrast);
   elements.compactLayoutToggle.checked = settings.compactLayout;
   elements.desktopNotifyToggle.checked = settings.desktopNotifications;
+  elements.historyEnabledToggle.checked = settings.historyEnabled;
   document.body.classList.toggle("compact", settings.compactLayout);
   elements.themeSelect.value = settings.theme;
   document.documentElement.dataset.theme = settings.theme;
@@ -1020,8 +1039,15 @@ function renderScanResults(scan) {
     const meta = document.createElement("div");
     meta.className = "breakdown-meta";
 
+    const includeCheck = document.createElement("input");
+    includeCheck.type = "checkbox";
+    includeCheck.checked = item.selected !== false;
+    includeCheck.setAttribute("aria-label", `Include ${item.label} in cleanup`);
+    includeCheck.addEventListener("change", () => {
+      item.selected = includeCheck.checked;
+    });
     const label = document.createElement("span");
-    label.textContent = `${item.label} · ${item.actionLabel} · ${item.ageSummary}`;
+    label.append(includeCheck, ` ${item.label} · ${item.actionLabel} · ${item.ageSummary}`);
 
     const right = document.createElement("div");
     right.className = "breakdown-right";
@@ -1113,6 +1139,7 @@ function renderScanResults(scan) {
   elements.approxExplanation.textContent = explainResultPrecision(scan.approximate);
   elements.runLimitNote.textContent =
     `One run is limited to ${settings.maxPerRun.toLocaleString()} conversations across all selected targets.`;
+  elements.previewTourBanner.hidden = settings.previewTourDismissed;
   elements.results.hidden = false;
   elements.confirmCard.hidden = true;
   updateActionButtonLabel();
@@ -1312,6 +1339,18 @@ async function continueScan(progress, retryFailures = false) {
     lastScan = buildScanResult(progress);
     setProgress(false);
     renderScanResults(lastScan);
+    if (!scanCancelled && settings.recordScanHistory) {
+      await appendHistory({
+        id: `${Date.now()}-scan`,
+        timestamp: new Date().toISOString(),
+        mode: "scan",
+        status: "success",
+        daysOld: lastScan.daysOld,
+        ageSummary: lastScan.ageSummary,
+        folders: lastScan.items.map((item) => item.label),
+        totalCount: lastScan.totalCount
+      });
+    }
     if (!scanCancelled && settings.desktopNotifications && typeof Notification !== "undefined" && Notification.permission === "granted") {
       new Notification("TrashDash scan complete", { body: `${lastScan.totalDisplay} matching conversation(s).` });
     }
@@ -1420,7 +1459,7 @@ function showConfirmDialog() {
     return;
   }
 
-  const activeItems = lastScan.items.filter((item) => item.count > 0);
+  const activeItems = lastScan.items.filter((item) => item.count > 0 && item.selected !== false);
   const countsByAction = new Map();
   for (const item of activeItems) {
     countsByAction.set(item.action, (countsByAction.get(item.action) || 0) + item.count);
@@ -1465,7 +1504,7 @@ async function executeCleanup() {
   }
 
   const currentScan = lastScan;
-  const targets = currentScan.items.filter((item) => item.count > 0);
+  const targets = currentScan.items.filter((item) => item.count > 0 && item.selected !== false);
 
   if (settings.dryRun) {
     await appendHistory({
@@ -1502,6 +1541,10 @@ async function executeCleanup() {
   await refreshGmailTabState();
   if (!activeGmailTab) {
     setStatus("Gmail tab was closed. Reopen Gmail and scan again.", "error");
+    return;
+  }
+  if (isAccountSessionMismatch(currentScan.accountLabel, activeGmailTab.url)) {
+    setStatus("The active Gmail account changed since this scan. Re-scan before acting.", "error");
     return;
   }
 
@@ -1663,7 +1706,11 @@ async function executeCleanup() {
 }
 
 async function renderHistory() {
-  const history = await getHistory();
+  const allHistory = await getHistory();
+  const history = filterHistoryEntries(allHistory, {
+    query: elements.historySearchInput.value,
+    status: elements.historyStatusFilter.value
+  });
   elements.historyList.textContent = "";
 
   if (history.length === 0) {
@@ -1686,7 +1733,7 @@ async function renderHistory() {
     badge.className = `history-badge ${
       entry.status === "error" ? "error" : isDry ? "dry" : "success"
     }`;
-    badge.textContent = entry.status === "error" ? "Stopped" : isDry ? "Dry-run" : "Cleaned";
+    badge.textContent = getHistoryEntryLabel(entry);
 
     const time = document.createElement("span");
     time.className = "history-time";
@@ -1828,6 +1875,33 @@ async function init() {
 
   elements.profileSelect.addEventListener("change", () => void applySelectedProfile());
   elements.saveProfile.addEventListener("click", () => void saveCurrentProfile());
+  elements.importSettingsBtn.addEventListener("click", () => elements.importSettingsInput.click());
+  elements.importSettingsInput.addEventListener("change", async () => {
+    const file = elements.importSettingsInput.files?.[0];
+    if (!file) return;
+    try {
+      const imported = parseImportedSettings(await file.text());
+      settings = await saveSettings(imported);
+      syncFormFromSettings();
+      renderFolders();
+      renderProfiles();
+      setStatus("Imported cleanup settings.", "success");
+    } catch (error) {
+      setStatus(error.message, "error");
+    } finally {
+      elements.importSettingsInput.value = "";
+    }
+  });
+  elements.exportSettingsBtn.addEventListener("click", () => {
+    const blob = new Blob([serializeSettingsExport(settings)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "trashdash-settings.json";
+    link.click();
+    URL.revokeObjectURL(url);
+    setStatus("Exported cleanup settings JSON.", "success");
+  });
   elements.profileName.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
@@ -2044,6 +2118,10 @@ async function init() {
   });
 
   elements.dismissStatusBtn.addEventListener("click", () => setStatus(""));
+  elements.dismissPreviewTour.addEventListener("click", async () => {
+    settings = await saveSettings({ previewTourDismissed: true });
+    elements.previewTourBanner.hidden = true;
+  });
   elements.scanButton.addEventListener("click", () => void handleScan());
   elements.resumeScanButton.addEventListener("click", () => void resumeScan());
   elements.cancelScanButton.addEventListener("click", () => {
@@ -2130,9 +2208,35 @@ async function init() {
     URL.revokeObjectURL(url);
   });
 
-  elements.clearHistory.addEventListener("click", async () => {
+  elements.historySearchInput.addEventListener("input", () => void renderHistory());
+  elements.historyStatusFilter.addEventListener("change", () => void renderHistory());
+  elements.historyEnabledToggle.addEventListener("change", async () => {
+    settings = await saveSettings({ historyEnabled: elements.historyEnabledToggle.checked });
+  });
+
+  elements.exportHistoryCsv.addEventListener("click", async () => {
+    const history = await getHistory();
+    const blob = new Blob([formatHistoryCsv(history, settings.exportFields)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "trashdash-history.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  });
+
+  elements.clearHistory.addEventListener("click", () => {
+    elements.clearHistoryConfirm.hidden = false;
+    elements.cancelClearHistory.focus();
+  });
+  elements.cancelClearHistory.addEventListener("click", () => {
+    elements.clearHistoryConfirm.hidden = true;
+  });
+  elements.confirmClearHistory.addEventListener("click", async () => {
     await clearHistory();
+    elements.clearHistoryConfirm.hidden = true;
     await renderHistory();
+    setStatus("Local activity history cleared.", "success");
   });
 }
 
