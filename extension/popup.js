@@ -159,6 +159,8 @@ const elements = {
   compactLayoutToggle: document.querySelector("#compact-layout-toggle"),
   themeSelect: document.querySelector("#theme-select"),
   localeSelect: document.querySelector("#locale-select"),
+  statusWrap: document.querySelector("#status-wrap"),
+  dismissStatusBtn: document.querySelector("#dismiss-status-btn"),
   status: document.querySelector("#status"),
   historyList: document.querySelector("#history-list"),
   exportHistory: document.querySelector("#export-history"),
@@ -191,8 +193,10 @@ function announce(message) {
 }
 
 function setStatus(message, tone = "") {
-  elements.status.textContent = message;
+  const prefix = tone === "error" ? "Error: " : tone === "success" ? "Done: " : "";
+  elements.status.textContent = message ? `${prefix}${message}` : "";
   elements.status.className = "status" + (tone ? ` ${tone}` : "");
+  elements.statusWrap.hidden = !message;
   if (message) announce(message);
 }
 
@@ -2021,6 +2025,7 @@ async function init() {
     updateActionButtonLabel();
   });
 
+  elements.dismissStatusBtn.addEventListener("click", () => setStatus(""));
   elements.scanButton.addEventListener("click", () => void handleScan());
   elements.resumeScanButton.addEventListener("click", () => void resumeScan());
   elements.cancelScanButton.addEventListener("click", () => {
