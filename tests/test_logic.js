@@ -549,6 +549,14 @@ async function runTests() {
     assertEqual(parsed.settings.daysOld, 45, "settings preserved");
   });
 
+  await test("parseImportedSettings validates JSON and unwraps exports", async () => {
+    const unwrapped = parseImportedSettings(JSON.stringify({ schemaVersion: 1, settings: { daysOld: 90 } }));
+    assertEqual(unwrapped.daysOld, 90, "unwraps settings envelope");
+    let threw = false;
+    try { parseImportedSettings("{bad"); } catch { threw = true; }
+    assert(threw, "invalid JSON throws");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

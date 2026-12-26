@@ -48,7 +48,8 @@ import {
   translateUi,
   getLocaleDirection,
   formatBadgeCount,
-  serializeSettingsExport
+  serializeSettingsExport,
+  parseImportedSettings
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -93,6 +94,8 @@ const elements = {
   profileName: document.querySelector("#profile-name-input"),
   saveProfile: document.querySelector("#save-profile"),
   exportSettingsBtn: document.querySelector("#export-settings-btn"),
+  importSettingsBtn: document.querySelector("#import-settings-btn"),
+  importSettingsInput: document.querySelector("#import-settings-input"),
   removeProfile: document.querySelector("#remove-profile"),
   gmailAccount: document.querySelector("#gmail-account-select"),
   customQuery: document.querySelector("#custom-query-input"),
@@ -1830,6 +1833,23 @@ async function init() {
 
   elements.profileSelect.addEventListener("change", () => void applySelectedProfile());
   elements.saveProfile.addEventListener("click", () => void saveCurrentProfile());
+  elements.importSettingsBtn.addEventListener("click", () => elements.importSettingsInput.click());
+  elements.importSettingsInput.addEventListener("change", async () => {
+    const file = elements.importSettingsInput.files?.[0];
+    if (!file) return;
+    try {
+      const imported = parseImportedSettings(await file.text());
+      settings = await saveSettings(imported);
+      syncFormFromSettings();
+      renderFolders();
+      renderProfiles();
+      setStatus("Imported cleanup settings.", "success");
+    } catch (error) {
+      setStatus(error.message, "error");
+    } finally {
+      elements.importSettingsInput.value = "";
+    }
+  });
   elements.exportSettingsBtn.addEventListener("click", () => {
     const blob = new Blob([serializeSettingsExport(settings)], { type: "application/json" });
     const url = URL.createObjectURL(blob);

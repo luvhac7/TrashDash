@@ -1012,3 +1012,19 @@ export function serializeSettingsExport(settingsObj) {
     settings: settingsObj || DEFAULT_SETTINGS
   }, null, 2);
 }
+
+export function parseImportedSettings(rawJson) {
+  let parsed;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new Error("Settings file is not valid JSON.");
+  }
+  const payload = parsed && typeof parsed === "object" && parsed.settings && typeof parsed.settings === "object"
+    ? parsed.settings
+    : parsed;
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new Error("Settings file must contain a JSON object.");
+  }
+  return payload;
+}
