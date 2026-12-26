@@ -1048,3 +1048,15 @@ body.side-panel-mode {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
+
+.results-card .breakdown-list {
+  max-height: 360px;
+  min-height: 80px;
+  overflow-y: auto;
+  resize: vertical;
+  padding-right: 4px;
+}
+
+body.side-panel-mode .results-card .breakdown-list {
+  max-height: 60vh;
+}
