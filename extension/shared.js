@@ -1192,3 +1192,25 @@ export function checkBrowserCompatibility(env = {}) {
     missing
   };
 }
+
+export function compareVersions(current, latest) {
+  const parse = (v) => String(v || "0.0.0").replace(/^v/i, "").split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const a = parse(current);
+  const b = parse(latest);
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len; i += 1) {
+    const av = a[i] || 0;
+    const bv = b[i] || 0;
+    if (av !== bv) {
+      return av < bv ? -1 : 1;
+    }
+  }
+  return 0;
+}
+
+export function evaluateManualUpdateCheck(currentVersion, latestVersion) {
+  const cmp = compareVersions(currentVersion, latestVersion);
+  if (cmp < 0) return { updateAvailable: true, message: `Update available: ${latestVersion} (installed: ${currentVersion}).` };
+  if (cmp === 0) return { updateAvailable: false, message: `Up to date (${currentVersion}).` };
+  return { updateAvailable: false, message: `Installed version (${currentVersion}) is newer than ${latestVersion}.` };
+}
