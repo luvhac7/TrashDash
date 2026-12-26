@@ -129,6 +129,11 @@ export const DEFAULT_SETTINGS = {
   compactLayout: false,
   lastActiveTab: "clean",
   desktopNotifications: false,
+  previewTourDismissed: false,
+  historyEnabled: true,
+  recordScanHistory: false,
+  historyRetentionDays: 90,
+  exportFields: ["timestamp", "mode", "status", "totalCount", "folders", "error"],
   filters: { ...DEFAULT_SEARCH_FILTERS },
   nonTrashAction: "trash",
   dryRun: false
@@ -646,7 +651,7 @@ export function parseGmailCountText(rawText) {
 
 export async function getSettings() {
   const stored = await chrome.storage.local.get("settings");
-  const storedSettings = stored.settings || {};
+  const storedSettings = migrateSettings(stored.settings || {});
   const merged = { ...DEFAULT_SETTINGS, ...storedSettings };
   merged.daysOld = clampDays(merged.daysOld);
   merged.folders = Array.isArray(merged.folders)
@@ -684,6 +689,11 @@ export async function getSettings() {
   merged.compactLayout = Boolean(merged.compactLayout);
   merged.lastActiveTab = merged.lastActiveTab === "history" ? "history" : "clean";
   merged.desktopNotifications = Boolean(merged.desktopNotifications);
+  merged.previewTourDismissed = Boolean(merged.previewTourDismissed);
+  merged.historyEnabled = merged.historyEnabled !== false;
+  merged.recordScanHistory = Boolean(merged.recordScanHistory);
+  merged.historyRetentionDays = clampDays(merged.historyRetentionDays);
+  merged.exportFields = normalizeExportFields(merged.exportFields);
   merged.dryRun = Boolean(merged.dryRun);
   return merged;
 }
@@ -739,6 +749,11 @@ export async function saveSettings(partial) {
   next.compactLayout = Boolean(next.compactLayout);
   next.lastActiveTab = next.lastActiveTab === "history" ? "history" : "clean";
   next.desktopNotifications = Boolean(next.desktopNotifications);
+  next.previewTourDismissed = Boolean(next.previewTourDismissed);
+  next.historyEnabled = next.historyEnabled !== false;
+  next.recordScanHistory = Boolean(next.recordScanHistory);
+  next.historyRetentionDays = clampDays(next.historyRetentionDays);
+  next.exportFields = normalizeExportFields(next.exportFields);
   next.dryRun = Boolean(next.dryRun);
   await chrome.storage.local.set({ settings: next });
   return next;
@@ -750,8 +765,12 @@ export async function getHistory() {
 }
 
 export async function appendHistory(entry) {
+  const currentSettings = await getSettings();
+  if (currentSettings.historyEnabled === false) {
+    return getHistory();
+  }
   const current = await getHistory();
-  const next = [entry, ...current].slice(0, MAX_HISTORY_ITEMS);
+  const next = pruneHistoryByRetention([entry, ...current], currentSettings.historyRetentionDays).slice(0, MAX_HISTORY_ITEMS);
   await chrome.storage.local.set({ history: next });
   return next;
 }
@@ -1039,4 +1058,159 @@ export function getProfilesForAccount(profiles, accountIndex = "auto") {
     const bound = profile?.settings?.gmailAccount;
     return !bound || bound === "auto" || String(bound) === target;
   });
+}
+
+export function pruneHistoryByRetention(entries, retentionDays = 90, nowMs = Date.now()) {
+  const cutoffMs = nowMs - clampDays(retentionDays) * 24 * 60 * 60 * 1000;
+  return (Array.isArray(entries) ? entries : []).filter((entry) => {
+    const ts = Date.parse(entry?.timestamp || "");
+    return Number.isNaN(ts) || ts >= cutoffMs;
+  });
+}
+
+export function filterHistoryEntries(entries, { query = "", status = "all" } = {}) {
+  const term = String(query || "").trim().toLocaleLowerCase();
+  return (Array.isArray(entries) ? entries : []).filter((entry) => {
+    if (status && status !== "all") {
+      if (status === "dry-run" && entry?.mode !== "dry-run") return false;
+      if (status === "error" && entry?.status !== "error") return false;
+      if (status === "success" && (entry?.status !== "success" || entry?.mode === "dry-run")) return false;
+    }
+    if (!term) return true;
+    const haystack = [
+      ...(Array.isArray(entry?.folders) ? entry.folders : []),
+      entry?.error || "",
+      entry?.mode || "",
+      entry?.destinationLabel || ""
+    ].join(" ").toLocaleLowerCase();
+    return haystack.includes(term);
+  });
+}
+
+export function escapeCsvCell(value) {
+  const str = Array.isArray(value) ? value.join("; ") : String(value ?? "");
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function formatHistoryCsv(entries, fields = ["timestamp", "mode", "status", "totalCount", "folders", "error"]) {
+  const cols = Array.isArray(fields) && fields.length ? fields : ["timestamp", "mode", "status", "totalCount"];
+  const header = cols.map(escapeCsvCell).join(",");
+  const rows = (Array.isArray(entries) ? entries : []).map((entry) =>
+    cols.map((field) => escapeCsvCell(entry?.[field])).join(",")
+  );
+  return [header, ...rows].join("\n");
+}
+
+export const HISTORY_EXPORT_FIELDS = ["timestamp", "mode", "status", "totalCount", "folders", "destinationLabel", "error"];
+
+export function normalizeExportFields(fields) {
+  if (!Array.isArray(fields)) {
+    return ["timestamp", "mode", "status", "totalCount", "folders", "error"];
+  }
+  const allowed = fields.filter((field) => HISTORY_EXPORT_FIELDS.includes(field));
+  return allowed.length ? [...new Set(allowed)] : ["timestamp", "mode", "status", "totalCount"];
+}
+
+export function getHistoryEntryLabel(entry) {
+  if (entry?.status === "error") return "Stopped";
+  if (entry?.mode === "dry-run") return "Dry-run (no changes)";
+  if (entry?.mode === "scan") return "Scan only";
+  return "Cleaned";
+}
+
+export const SETTINGS_SCHEMA_VERSION = 2;
+
+export function migrateSettings(raw) {
+  const obj = raw && typeof raw === "object" ? { ...raw } : {};
+  const version = Number.parseInt(obj.schemaVersion, 10) || 1;
+  if (version < 2) {
+    if (typeof obj.deduplicateTargets === "undefined") {
+      obj.deduplicateTargets = true;
+    }
+    if (typeof obj.historyEnabled === "undefined") {
+      obj.historyEnabled = true;
+    }
+    obj.schemaVersion = 2;
+  }
+  return obj;
+}
+
+export function buildPrivacyDiagnostics({ settingsCount = 0, historyCount = 0, hasPendingScan = false } = {}) {
+  return {
+    oauthConfigured: false,
+    externalNetworkCalls: 0,
+    readsMessageBodies: false,
+    storageScope: "chrome.storage.local",
+    settingsKeys: settingsCount,
+    historyEntries: historyCount,
+    hasPendingScan: Boolean(hasPendingScan)
+  };
+}
+
+export function buildSanitizedSupportReport(settingsObj = {}, historyEntries = [], appVersion = "") {
+  const safeSettings = settingsObj || {};
+  return {
+    version: appVersion || "unknown",
+    schemaVersion: safeSettings.schemaVersion || SETTINGS_SCHEMA_VERSION,
+    folderCount: Array.isArray(safeSettings.folders) ? safeSettings.folders.length : 0,
+    customLabelCount: Array.isArray(safeSettings.customLabels) ? safeSettings.customLabels.length : 0,
+    dryRun: Boolean(safeSettings.dryRun),
+    readOnlyMode: Boolean(safeSettings.readOnlyMode),
+    historyCount: Array.isArray(historyEntries) ? historyEntries.length : 0,
+    locale: normalizeLocale(safeSettings.locale),
+    theme: ["system", "light", "dark"].includes(safeSettings.theme) ? safeSettings.theme : "system"
+  };
+}
+
+export function isAccountSessionMismatch(scannedAccountLabel, activeTabUrl) {
+  const scannedMatch = String(scannedAccountLabel || "").match(/account #(\d+)/i);
+  const activeIndex = getGmailAccountIndex(activeTabUrl || "");
+  if (!scannedMatch || activeIndex === null) {
+    return false;
+  }
+  return Number(scannedMatch[1]) - 1 !== Number(activeIndex);
+}
+
+export function isSupportedChromiumBrowser(userAgent = "") {
+  const ua = String(userAgent || "");
+  return /\b(Chrome|Edg|Brave|Chromium)\//i.test(ua);
+}
+
+export function checkBrowserCompatibility(env = {}) {
+  const hasTabs = Boolean(env.hasTabs);
+  const hasScripting = Boolean(env.hasScripting);
+  const hasStorage = Boolean(env.hasStorage);
+  const missing = [];
+  if (!hasTabs) missing.push("tabs");
+  if (!hasScripting) missing.push("scripting");
+  if (!hasStorage) missing.push("storage");
+  return {
+    compatible: missing.length === 0,
+    missing
+  };
+}
+
+export function compareVersions(current, latest) {
+  const parse = (v) => String(v || "0.0.0").replace(/^v/i, "").split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const a = parse(current);
+  const b = parse(latest);
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len; i += 1) {
+    const av = a[i] || 0;
+    const bv = b[i] || 0;
+    if (av !== bv) {
+      return av < bv ? -1 : 1;
+    }
+  }
+  return 0;
+}
+
+export function evaluateManualUpdateCheck(currentVersion, latestVersion) {
+  const cmp = compareVersions(currentVersion, latestVersion);
+  if (cmp < 0) return { updateAvailable: true, message: `Update available: ${latestVersion} (installed: ${currentVersion}).` };
+  if (cmp === 0) return { updateAvailable: false, message: `Up to date (${currentVersion}).` };
+  return { updateAvailable: false, message: `Installed version (${currentVersion}) is newer than ${latestVersion}.` };
 }
