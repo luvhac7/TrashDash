@@ -129,6 +129,7 @@ export const DEFAULT_SETTINGS = {
   compactLayout: false,
   lastActiveTab: "clean",
   desktopNotifications: false,
+  previewTourDismissed: false,
   filters: { ...DEFAULT_SEARCH_FILTERS },
   nonTrashAction: "trash",
   dryRun: false
@@ -684,6 +685,7 @@ export async function getSettings() {
   merged.compactLayout = Boolean(merged.compactLayout);
   merged.lastActiveTab = merged.lastActiveTab === "history" ? "history" : "clean";
   merged.desktopNotifications = Boolean(merged.desktopNotifications);
+  merged.previewTourDismissed = Boolean(merged.previewTourDismissed);
   merged.dryRun = Boolean(merged.dryRun);
   return merged;
 }
@@ -739,6 +741,7 @@ export async function saveSettings(partial) {
   next.compactLayout = Boolean(next.compactLayout);
   next.lastActiveTab = next.lastActiveTab === "history" ? "history" : "clean";
   next.desktopNotifications = Boolean(next.desktopNotifications);
+  next.previewTourDismissed = Boolean(next.previewTourDismissed);
   next.dryRun = Boolean(next.dryRun);
   await chrome.storage.local.set({ settings: next });
   return next;
