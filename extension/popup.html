@@ -333,6 +333,15 @@
             <span>Record local activity history</span>
             <input id="history-enabled-toggle" type="checkbox" checked>
           </label>
+          <div class="custom-label-controls">
+            <input id="history-search-input" type="search" placeholder="Search history…" aria-label="Search activity history">
+            <select id="history-status-filter" aria-label="Filter history status">
+              <option value="all">All</option>
+              <option value="success">Cleaned</option>
+              <option value="dry-run">Dry-run</option>
+              <option value="error">Stopped</option>
+            </select>
+          </div>
           <div id="history-list" class="history-list">
             <p class="empty-state">No cleanup runs recorded yet.</p>
           </div>

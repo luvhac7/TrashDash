@@ -1061,3 +1061,22 @@ export function pruneHistoryByRetention(entries, retentionDays = 90, nowMs = Dat
     return Number.isNaN(ts) || ts >= cutoffMs;
   });
 }
+
+export function filterHistoryEntries(entries, { query = "", status = "all" } = {}) {
+  const term = String(query || "").trim().toLocaleLowerCase();
+  return (Array.isArray(entries) ? entries : []).filter((entry) => {
+    if (status && status !== "all") {
+      if (status === "dry-run" && entry?.mode !== "dry-run") return false;
+      if (status === "error" && entry?.status !== "error") return false;
+      if (status === "success" && (entry?.status !== "success" || entry?.mode === "dry-run")) return false;
+    }
+    if (!term) return true;
+    const haystack = [
+      ...(Array.isArray(entry?.folders) ? entry.folders : []),
+      entry?.error || "",
+      entry?.mode || "",
+      entry?.destinationLabel || ""
+    ].join(" ").toLocaleLowerCase();
+    return haystack.includes(term);
+  });
+}

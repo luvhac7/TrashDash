@@ -49,7 +49,8 @@ import {
   getLocaleDirection,
   formatBadgeCount,
   serializeSettingsExport,
-  parseImportedSettings
+  parseImportedSettings,
+  filterHistoryEntries
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -172,6 +173,8 @@ const elements = {
   dismissStatusBtn: document.querySelector("#dismiss-status-btn"),
   status: document.querySelector("#status"),
   historyEnabledToggle: document.querySelector("#history-enabled-toggle"),
+  historySearchInput: document.querySelector("#history-search-input"),
+  historyStatusFilter: document.querySelector("#history-status-filter"),
   historyList: document.querySelector("#history-list"),
   exportHistory: document.querySelector("#export-history"),
   clearHistory: document.querySelector("#clear-history")
@@ -1673,7 +1676,11 @@ async function executeCleanup() {
 }
 
 async function renderHistory() {
-  const history = await getHistory();
+  const allHistory = await getHistory();
+  const history = filterHistoryEntries(allHistory, {
+    query: elements.historySearchInput.value,
+    status: elements.historyStatusFilter.value
+  });
   elements.historyList.textContent = "";
 
   if (history.length === 0) {
@@ -2171,6 +2178,8 @@ async function init() {
     URL.revokeObjectURL(url);
   });
 
+  elements.historySearchInput.addEventListener("input", () => void renderHistory());
+  elements.historyStatusFilter.addEventListener("change", () => void renderHistory());
   elements.historyEnabledToggle.addEventListener("change", async () => {
     settings = await saveSettings({ historyEnabled: elements.historyEnabledToggle.checked });
   });

@@ -582,6 +582,16 @@ async function runTests() {
     assertDeepEqual(out.map((e) => e.id), ["new"], "drops old entry");
   });
 
+  await test("filterHistoryEntries filters by status and search text", async () => {
+    const entries = [
+      { id: "1", mode: "direct", status: "success", folders: ["Spam"] },
+      { id: "2", mode: "dry-run", status: "success", folders: ["Promotions"] },
+      { id: "3", mode: "direct", status: "error", folders: ["Trash"], error: "timeout" }
+    ];
+    assertDeepEqual(filterHistoryEntries(entries, { status: "dry-run" }).map((e) => e.id), ["2"], "dry-run only");
+    assertDeepEqual(filterHistoryEntries(entries, { query: "timeout" }).map((e) => e.id), ["3"], "error text match");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
