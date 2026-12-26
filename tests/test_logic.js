@@ -708,6 +708,11 @@ async function runTests() {
     assertEqual(formatSizeRangeSummary("5", "20"), "5–20 MB", "range");
   });
 
+  await test("countSelectedTargets sums built-in folders and custom labels", async () => {
+    assertEqual(countSelectedTargets({ folders: ["spam", "trash"], customLabels: ["Work"] }), 3, "sum");
+    assertEqual(countSelectedTargets({}), 0, "empty");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

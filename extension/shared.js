@@ -1250,3 +1250,9 @@ export function formatSizeRangeSummary(minSizeMb, maxSizeMb) {
   if (max) return `< ${max} MB`;
   return "";
 }
+
+export function countSelectedTargets(settingsObj = {}) {
+  const folders = Array.isArray(settingsObj?.folders) ? settingsObj.folders.length : 0;
+  const labels = Array.isArray(settingsObj?.customLabels) ? settingsObj.customLabels.length : 0;
+  return folders + labels;
+}
