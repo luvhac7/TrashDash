@@ -35,7 +35,8 @@ import {
   GMAIL_MESSAGE_TIMEOUT_MS,
   classifyTabError,
   deduplicateTargetQueries,
-  parseNestedLabel
+  parseNestedLabel,
+  filterLabelsByQuery
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -65,6 +66,7 @@ const elements = {
   folderList: document.querySelector("#folder-list"),
   customLabelInput: document.querySelector("#custom-label-input"),
   addCustomLabel: document.querySelector("#add-custom-label"),
+  labelSearchInput: document.querySelector("#label-search-input"),
   customLabelList: document.querySelector("#custom-label-list"),
   clearAllTargets: document.querySelector("#clear-all-targets"),
   maxPerRun: document.querySelector("#max-per-run-input"),
@@ -554,7 +556,8 @@ function renderCustomLabels() {
     return;
   }
 
-  for (const labelName of settings.customLabels) {
+  const visibleLabels = filterLabelsByQuery(settings.customLabels, elements.labelSearchInput.value);
+  for (const labelName of visibleLabels) {
     const row = document.createElement("div");
     row.className = "folder-item";
 
@@ -1690,6 +1693,7 @@ async function init() {
   });
 
   elements.addCustomLabel.addEventListener("click", () => void addCustomLabel());
+  elements.labelSearchInput.addEventListener("input", renderCustomLabels);
   elements.customLabelInput.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();

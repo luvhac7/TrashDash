@@ -443,6 +443,13 @@ async function runTests() {
     );
   });
 
+  await test("filterLabelsByQuery matches nested and flat labels case-insensitively", async () => {
+    const labels = ["Work/Receipts", "Personal", "Finance/Tax"];
+    assertDeepEqual(filterLabelsByQuery(labels, "work"), ["Work/Receipts"], "matches parent");
+    assertDeepEqual(filterLabelsByQuery(labels, "TAX"), ["Finance/Tax"], "matches leaf");
+    assertEqual(filterLabelsByQuery(labels, "").length, 3, "empty returns all");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

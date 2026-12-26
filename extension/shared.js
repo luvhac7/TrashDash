@@ -847,3 +847,12 @@ export function parseNestedLabel(label) {
     depth: parts.length - 1
   };
 }
+
+export function filterLabelsByQuery(labels, query) {
+  const list = Array.isArray(labels) ? labels : [];
+  const term = typeof query === "string" ? query.trim().toLocaleLowerCase() : "";
+  if (!term) {
+    return list;
+  }
+  return list.filter((label) => String(label).toLocaleLowerCase().includes(term));
+}
