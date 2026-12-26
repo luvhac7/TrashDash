@@ -131,6 +131,7 @@ export const DEFAULT_SETTINGS = {
   desktopNotifications: false,
   previewTourDismissed: false,
   historyEnabled: true,
+  historyRetentionDays: 90,
   filters: { ...DEFAULT_SEARCH_FILTERS },
   nonTrashAction: "trash",
   dryRun: false
@@ -688,6 +689,7 @@ export async function getSettings() {
   merged.desktopNotifications = Boolean(merged.desktopNotifications);
   merged.previewTourDismissed = Boolean(merged.previewTourDismissed);
   merged.historyEnabled = merged.historyEnabled !== false;
+  merged.historyRetentionDays = clampDays(merged.historyRetentionDays);
   merged.dryRun = Boolean(merged.dryRun);
   return merged;
 }
@@ -745,6 +747,7 @@ export async function saveSettings(partial) {
   next.desktopNotifications = Boolean(next.desktopNotifications);
   next.previewTourDismissed = Boolean(next.previewTourDismissed);
   next.historyEnabled = next.historyEnabled !== false;
+  next.historyRetentionDays = clampDays(next.historyRetentionDays);
   next.dryRun = Boolean(next.dryRun);
   await chrome.storage.local.set({ settings: next });
   return next;
@@ -761,7 +764,7 @@ export async function appendHistory(entry) {
     return getHistory();
   }
   const current = await getHistory();
-  const next = [entry, ...current].slice(0, MAX_HISTORY_ITEMS);
+  const next = pruneHistoryByRetention([entry, ...current], currentSettings.historyRetentionDays).slice(0, MAX_HISTORY_ITEMS);
   await chrome.storage.local.set({ history: next });
   return next;
 }
@@ -1048,5 +1051,13 @@ export function getProfilesForAccount(profiles, accountIndex = "auto") {
   return list.filter((profile) => {
     const bound = profile?.settings?.gmailAccount;
     return !bound || bound === "auto" || String(bound) === target;
+  });
+}
+
+export function pruneHistoryByRetention(entries, retentionDays = 90, nowMs = Date.now()) {
+  const cutoffMs = nowMs - clampDays(retentionDays) * 24 * 60 * 60 * 1000;
+  return (Array.isArray(entries) ? entries : []).filter((entry) => {
+    const ts = Date.parse(entry?.timestamp || "");
+    return Number.isNaN(ts) || ts >= cutoffMs;
   });
 }

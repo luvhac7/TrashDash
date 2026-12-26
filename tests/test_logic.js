@@ -573,6 +573,15 @@ async function runTests() {
     assertEqual((await getHistory()).length, 0, "history disabled");
   });
 
+  await test("pruneHistoryByRetention drops entries older than retention window", async () => {
+    const now = Date.parse("2026-12-26T00:00:00.000Z");
+    const out = pruneHistoryByRetention([
+      { id: "new", timestamp: "2026-12-20T00:00:00.000Z" },
+      { id: "old", timestamp: "2025-01-01T00:00:00.000Z" }
+    ], 30, now);
+    assertDeepEqual(out.map((e) => e.id), ["new"], "drops old entry");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
