@@ -54,7 +54,8 @@ import {
   formatHistoryCsv,
   getHistoryEntryLabel,
   isAccountSessionMismatch,
-  HISTORY_EXPORT_FIELDS
+  HISTORY_EXPORT_FIELDS,
+  buildPrivacyDiagnostics
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -175,6 +176,8 @@ const elements = {
   localeSelect: document.querySelector("#locale-select"),
   statusWrap: document.querySelector("#status-wrap"),
   dismissStatusBtn: document.querySelector("#dismiss-status-btn"),
+  runDiagnosticsBtn: document.querySelector("#run-diagnostics-btn"),
+  diagnosticsOutput: document.querySelector("#diagnostics-output"),
   status: document.querySelector("#status"),
   historyEnabledToggle: document.querySelector("#history-enabled-toggle"),
   recordScanHistoryToggle: document.querySelector("#record-scan-history-toggle"),
@@ -2144,6 +2147,16 @@ async function init() {
     updateActionButtonLabel();
   });
 
+  elements.runDiagnosticsBtn.addEventListener("click", async () => {
+    const history = await getHistory();
+    const report = buildPrivacyDiagnostics({
+      settingsCount: Object.keys(settings).length,
+      historyCount: history.length,
+      hasPendingScan: Boolean(savedScanProgress)
+    });
+    elements.diagnosticsOutput.textContent = JSON.stringify(report, null, 2);
+    elements.diagnosticsOutput.hidden = false;
+  });
   elements.dismissStatusBtn.addEventListener("click", () => setStatus(""));
   elements.dismissPreviewTour.addEventListener("click", async () => {
     settings = await saveSettings({ previewTourDismissed: true });
