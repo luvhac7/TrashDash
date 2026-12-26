@@ -1032,3 +1032,14 @@ body.compact .content {
 body.compact .header {
   padding: 8px 10px;
 }
+
+body.side-panel-mode {
+  width: 100%;
+  min-height: 100vh;
+}
+
+.side-panel-frame {
+  width: 100%;
+  min-height: 100vh;
+  border: 0;
+}

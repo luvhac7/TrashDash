@@ -61,6 +61,7 @@ const elements = {
   openGmailBtn: document.querySelector("#open-gmail-btn"),
   noTabBanner: document.querySelector("#no-tab-banner"),
   openGmailBannerBtn: document.querySelector("#open-gmail-banner-btn"),
+  openSidePanelBtn: document.querySelector("#open-sidepanel-btn"),
   onboardingHelp: document.querySelector("#onboarding-help"),
   onboardingCard: document.querySelector("#onboarding-card"),
   onboardingHeading: document.querySelector("#onboarding-heading"),
@@ -1730,6 +1731,12 @@ async function init() {
   });
   elements.openGmailBannerBtn.addEventListener("click", () => {
     void openSelectedGmail();
+  });
+  elements.openSidePanelBtn.addEventListener("click", () => {
+    const url = chrome.runtime?.getURL?.("sidepanel.html");
+    if (url && chrome.tabs?.create) {
+      void chrome.tabs.create({ url });
+    }
   });
   elements.onboardingHelp.addEventListener("click", () => {
     switchTab("clean");
