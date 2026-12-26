@@ -104,6 +104,7 @@ const elements = {
   progressWrap: document.querySelector("#progress-wrap"),
   progressBar: document.querySelector("#progress-bar"),
   progressText: document.querySelector("#progress-text"),
+  cancelScanButton: document.querySelector("#cancel-scan-button"),
   results: document.querySelector("#results"),
   resultsAgePill: document.querySelector("#results-age-pill"),
   sortResults: document.querySelector("#sort-results-select"),
@@ -135,6 +136,7 @@ let lastScan = null;
 let busy = false;
 let onboardingStep = 0;
 let savedScanProgress = null;
+let scanCancelled = false;
 
 function setStatus(message, tone = "") {
   elements.status.textContent = message;
@@ -171,6 +173,7 @@ function setBusy(isBusy) {
   elements.scanButton.disabled = isBusy || !activeGmailTab;
   elements.resumeScanButton.disabled = isBusy || !savedScanProgress;
   elements.discardScanButton.disabled = isBusy || !savedScanProgress;
+  elements.cancelScanButton.disabled = !isBusy;
   elements.actionButton.disabled = isBusy;
   elements.confirmCleanup.disabled = isBusy ||
     (!elements.permanentOptInRow.hidden && !elements.permanentOptIn.checked);
@@ -1138,6 +1141,7 @@ async function clearCompletedScanProgress() {
 }
 
 async function continueScan(progress) {
+  scanCancelled = false;
   setBusy(true);
   elements.confirmCard.hidden = true;
   setStatus("");
@@ -1148,7 +1152,7 @@ async function continueScan(progress) {
     if (!activeGmailTab) {
       throw new Error("The selected Gmail account is not open. Open it and resume the scan.");
     }
-    while (progress.nextIndex < progress.targets.length) {
+    while (progress.nextIndex < progress.targets.length && !scanCancelled) {
       const index = progress.nextIndex;
       const target = progress.targets[index];
       setProgress(true, 0.05 + (index / progress.targets.length) * 0.9, `Scanning ${target.label}…`);
@@ -1170,14 +1174,18 @@ async function continueScan(progress) {
     lastScan = buildScanResult(progress);
     setProgress(false);
     renderScanResults(lastScan);
-    if (lastScan.totalCount === 0) {
+    if (scanCancelled) {
+      setStatus("Scan paused after the current folder. Resume it when ready.", "");
+    } else if (lastScan.totalCount === 0) {
       setStatus("No conversations match the selected Gmail search filters.", "success");
     } else if (settings.dryRun) {
       setStatus("Dry-run enabled. Review preview or run simulation.", "");
     } else {
       setStatus("Review counts above before confirming cleanup.", "");
     }
-    await clearCompletedScanProgress();
+    if (!scanCancelled) {
+      await clearCompletedScanProgress();
+    }
   } catch (error) {
     setProgress(false);
     lastScan = buildScanResult(progress);
@@ -1723,6 +1731,11 @@ async function init() {
 
   elements.scanButton.addEventListener("click", () => void handleScan());
   elements.resumeScanButton.addEventListener("click", () => void resumeScan());
+  elements.cancelScanButton.addEventListener("click", () => {
+    scanCancelled = true;
+    elements.cancelScanButton.disabled = true;
+    elements.progressText.textContent = "Cancellation requested; the current folder scan will finish first…";
+  });
   elements.discardScanButton.addEventListener("click", async () => {
     await clearCompletedScanProgress();
     setStatus("Saved scan progress discarded.", "success");
