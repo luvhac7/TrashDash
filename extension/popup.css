@@ -999,3 +999,23 @@ html[dir="rtl"] .scan-failed-row {
   padding-left: 0;
   padding-right: 8px;
 }
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f6f8fc;
+  --surface: #ffffff;
+  --surface-muted: #f0f3f9;
+  --text: #1c2434;
+  --muted: #5d677a;
+  --border: #dfe4ee;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #12161f;
+  --surface: #1a202c;
+  --surface-muted: #232b3b;
+  --text: #edf2f7;
+  --muted: #9aa5b8;
+  --border: #2e384b;
+}

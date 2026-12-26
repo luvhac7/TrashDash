@@ -125,6 +125,7 @@ export const DEFAULT_SETTINGS = {
   readOnlyMode: false,
   highContrast: false,
   locale: "en",
+  theme: "system",
   filters: { ...DEFAULT_SEARCH_FILTERS },
   nonTrashAction: "trash",
   dryRun: false
@@ -676,6 +677,7 @@ export async function getSettings() {
   merged.readOnlyMode = Boolean(merged.readOnlyMode);
   merged.highContrast = Boolean(merged.highContrast);
   merged.locale = normalizeLocale(merged.locale);
+  merged.theme = ["system", "light", "dark"].includes(merged.theme) ? merged.theme : "system";
   merged.dryRun = Boolean(merged.dryRun);
   return merged;
 }
@@ -727,6 +729,7 @@ export async function saveSettings(partial) {
   next.readOnlyMode = Boolean(next.readOnlyMode);
   next.highContrast = Boolean(next.highContrast);
   next.locale = normalizeLocale(next.locale);
+  next.theme = ["system", "light", "dark"].includes(next.theme) ? next.theme : "system";
   next.dryRun = Boolean(next.dryRun);
   await chrome.storage.local.set({ settings: next });
   return next;
