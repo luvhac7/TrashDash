@@ -123,6 +123,7 @@ export const DEFAULT_SETTINGS = {
   sortResultsByCount: false,
   deduplicateTargets: true,
   readOnlyMode: false,
+  highContrast: false,
   filters: { ...DEFAULT_SEARCH_FILTERS },
   nonTrashAction: "trash",
   dryRun: false
@@ -672,6 +673,7 @@ export async function getSettings() {
   merged.sortResultsByCount = Boolean(merged.sortResultsByCount);
   merged.deduplicateTargets = merged.deduplicateTargets !== false;
   merged.readOnlyMode = Boolean(merged.readOnlyMode);
+  merged.highContrast = Boolean(merged.highContrast);
   merged.dryRun = Boolean(merged.dryRun);
   return merged;
 }
@@ -721,6 +723,7 @@ export async function saveSettings(partial) {
   next.sortResultsByCount = Boolean(next.sortResultsByCount);
   next.deduplicateTargets = next.deduplicateTargets !== false;
   next.readOnlyMode = Boolean(next.readOnlyMode);
+  next.highContrast = Boolean(next.highContrast);
   next.dryRun = Boolean(next.dryRun);
   await chrome.storage.local.set({ settings: next });
   return next;
