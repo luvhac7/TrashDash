@@ -732,3 +732,18 @@ export function buildCountComparison(target, result) {
     processedCount
   };
 }
+
+export function summarizeScanBreakdown(items) {
+  const counts = new Map();
+  for (const item of items || []) {
+    const current = counts.get(item.action) || { count: 0, approximate: false };
+    current.count += Number(item.count) || 0;
+    current.approximate = current.approximate || Boolean(item.approximate);
+    counts.set(item.action, current);
+  }
+  return [...counts.entries()].map(([action, info]) => ({
+    action,
+    count: info.count,
+    approximate: info.approximate
+  }));
+}

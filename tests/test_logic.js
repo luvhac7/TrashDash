@@ -355,6 +355,22 @@ async function runTests() {
     assertEqual(cmp.processedCount, 30, "processed count");
   });
 
+  await test("summarizeScanBreakdown aggregates counts per action", async () => {
+    const summary = summarizeScanBreakdown([
+      { action: "delete", count: 12, approximate: false },
+      { action: "delete", count: 8, approximate: true },
+      { action: "trash", count: 5, approximate: false }
+    ]);
+    assertDeepEqual(
+      summary,
+      [
+        { action: "delete", count: 20, approximate: true },
+        { action: "trash", count: 5, approximate: false }
+      ],
+      "combined action breakdown"
+    );
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
