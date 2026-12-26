@@ -719,6 +719,13 @@ async function runTests() {
     assert(!isPermanentAction("archive"), "archive is safe");
   });
 
+  await test("formatReminderSummary reports remaining days or due status", async () => {
+    const now = Date.parse("2026-12-26T00:00:00.000Z");
+    assertEqual(formatReminderSummary(0, "", now), "", "disabled");
+    assertEqual(formatReminderSummary(30, "", now), "Every 30d · due now", "never cleaned");
+    assertEqual(formatReminderSummary(30, "2026-12-20T00:00:00.000Z", now), "Every 30d · 24d left", "days remaining");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
