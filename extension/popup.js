@@ -36,7 +36,9 @@ import {
   classifyTabError,
   deduplicateTargetQueries,
   parseNestedLabel,
-  filterLabelsByQuery
+  filterLabelsByQuery,
+  LARGE_CLEANUP_THRESHOLD,
+  requiresTypedConfirmation
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -128,6 +130,8 @@ const elements = {
   confirmCard: document.querySelector("#confirm-card"),
   confirmSummary: document.querySelector("#confirm-summary"),
   confirmWarning: document.querySelector("#confirm-warning"),
+  typedConfirmRow: document.querySelector("#typed-confirm-row"),
+  typedConfirmInput: document.querySelector("#typed-confirm-input"),
   permanentOptInRow: document.querySelector("#permanent-optin-row"),
   permanentOptIn: document.querySelector("#permanent-optin"),
   cancelConfirm: document.querySelector("#cancel-confirm"),
@@ -183,7 +187,9 @@ function setBusy(isBusy) {
   elements.discardScanButton.disabled = isBusy || !savedScanProgress;
   elements.cancelScanButton.disabled = !isBusy;
   elements.actionButton.disabled = isBusy;
-  elements.confirmCleanup.disabled = isBusy ||
+  const typedBlocked = !elements.typedConfirmRow.hidden &&
+    elements.typedConfirmInput.value.trim() !== "CONFIRM";
+  elements.confirmCleanup.disabled = isBusy || typedBlocked ||
     (!elements.permanentOptInRow.hidden && !elements.permanentOptIn.checked);
   elements.cancelConfirm.disabled = isBusy;
   elements.selectDefaultFolders.disabled = isBusy;
@@ -1347,6 +1353,9 @@ function showConfirmDialog() {
     return `~${count.toLocaleString()} ${getActionSummaryVerb(action)}`;
   });
   const needsPermanentOptIn = activeItems.some((item) => item.action === "delete");
+  const needsTypedConfirm = requiresTypedConfirmation(lastScan.totalCount, LARGE_CLEANUP_THRESHOLD);
+  elements.typedConfirmInput.value = "";
+  elements.typedConfirmRow.hidden = !needsTypedConfirm;
   elements.permanentOptIn.checked = false;
   elements.permanentOptInRow.hidden = !needsPermanentOptIn;
   const accountSummary = lastScan.accountLabel.match(/account #\d+/i)?.[0] || "selected Gmail account";
@@ -1875,6 +1884,7 @@ async function init() {
     }
   });
 
+  elements.typedConfirmInput.addEventListener("input", () => setBusy(busy));
   elements.permanentOptIn.addEventListener("change", () => setBusy(busy));
 
   elements.deduplicateTargetsToggle.addEventListener("change", async () => {

@@ -880,3 +880,9 @@ export function isTransientUiFailure(message) {
     String(message || "")
   );
 }
+
+export const LARGE_CLEANUP_THRESHOLD = 100;
+
+export function requiresTypedConfirmation(totalCount, threshold = LARGE_CLEANUP_THRESHOLD) {
+  return (Number(totalCount) || 0) >= threshold;
+}

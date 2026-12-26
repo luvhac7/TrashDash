@@ -272,6 +272,10 @@
             <h2>Confirm cleanup</h2>
             <p id="confirm-summary"></p>
             <p id="confirm-warning" class="confirm-warning">Permanent deletions bypass Trash and cannot be undone.</p>
+            <div id="typed-confirm-row" class="filter-field" hidden>
+              <label for="typed-confirm-input">Large cleanup check: type <strong>CONFIRM</strong> to continue</label>
+              <input id="typed-confirm-input" type="text" autocomplete="off" placeholder="CONFIRM">
+            </div>
             <label id="permanent-optin-row" class="toggle-row" hidden>
               <span>Allow permanent deletion for this run</span>
               <input id="permanent-optin" type="checkbox">
