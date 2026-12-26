@@ -39,7 +39,8 @@ import {
   filterLabelsByQuery,
   LARGE_CLEANUP_THRESHOLD,
   requiresTypedConfirmation,
-  isScanFresh
+  isScanFresh,
+  applyPostScanGuard
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -1454,9 +1455,10 @@ async function executeCleanup() {
         `Cleaning ${target.label} (${i + 1} of ${targets.length} · ${target.display} matched · ${remainingBudget.toLocaleString()} left in budget)…`
       );
 
+      const guardedQuery = applyPostScanGuard(target.query, currentScan.scannedAt);
       const response = await sendToGmailTab(activeGmailTab.id, {
         type: "ACT_ON_QUERY",
-        query: target.query,
+        query: guardedQuery,
         action: target.action,
         destinationLabel: settings.destinationLabel,
         maxItems: remainingBudget
