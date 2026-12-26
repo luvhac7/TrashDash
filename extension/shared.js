@@ -1326,3 +1326,10 @@ export function deduplicateHistoryEntries(entries) {
   }
   return result;
 }
+
+export function formatDurationMs(ms) {
+  const value = Math.max(0, Math.round(Number(ms) || 0));
+  if (value < 1000) return `${value} ms`;
+  const seconds = (value / 1000).toFixed(1);
+  return `${seconds}s`;
+}
