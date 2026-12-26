@@ -932,3 +932,8 @@ button:disabled {
   justify-content: space-between;
   gap: 8px;
 }
+
+.scan-failed-row {
+  border-left: 3px solid var(--danger);
+  padding-left: 8px;
+}
