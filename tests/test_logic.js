@@ -661,6 +661,11 @@ async function runTests() {
     assert(!isSupportedChromiumBrowser("Mozilla/5.0 Firefox/130.0"), "Firefox flagged");
   });
 
+  await test("checkBrowserCompatibility reports missing extension APIs", async () => {
+    assertDeepEqual(checkBrowserCompatibility({ hasTabs: true, hasScripting: true, hasStorage: true }), { compatible: true, missing: [] }, "all present");
+    assertDeepEqual(checkBrowserCompatibility({ hasTabs: true, hasScripting: false, hasStorage: true }), { compatible: false, missing: ["scripting"] }, "missing scripting");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
