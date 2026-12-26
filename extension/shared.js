@@ -41,6 +41,22 @@ export const FOLDERS = [
     permanentOnly: false,
     defaultEnabled: false,
     description: "Automated alerts and receipts"
+  },
+  {
+    id: "primary",
+    label: "Primary",
+    query: "category:primary -in:spam -in:trash",
+    permanentOnly: false,
+    defaultEnabled: false,
+    description: "Personal conversations and messages"
+  },
+  {
+    id: "forums",
+    label: "Forums",
+    query: "category:forums -in:spam -in:trash",
+    permanentOnly: false,
+    defaultEnabled: false,
+    description: "Mailing lists and discussion groups"
   }
 ];
 
@@ -56,20 +72,54 @@ export const DEFAULT_SEARCH_FILTERS = {
   maxSizeMb: "",
   hasAttachment: false,
   readState: "any",
-  automatedOnly: false
+  automatedOnly: false,
+  excludeCalendarInvites: false
 };
 
 export const DEFAULT_SETTINGS = {
   daysOld: 30,
   folders: ["spam", "trash"],
   customLabels: [],
+  folderActions: {
+    spam: "delete",
+    trash: "delete",
+    promotions: "trash",
+    social: "trash",
+    updates: "trash",
+    primary: "trash",
+    forums: "trash"
+  },
+  customLabelActions: {},
+  targetAgeDays: {},
+  agePresets: [],
+  maxPerRun: 500,
+  destinationLabel: "",
+  reminderDays: {},
+  lastCleanedAt: {},
+  profiles: [],
+  queryFavorites: [],
+  customSearchQuery: "",
+  gmailAccount: "auto",
+  onboardingCompleted: false,
   filters: { ...DEFAULT_SEARCH_FILTERS },
   nonTrashAction: "trash",
   dryRun: false
 };
 
 export const MAX_CUSTOM_LABELS = 25;
+export const MAX_AGE_PRESETS = 10;
+export const MAX_SAVED_PROFILES = 10;
+export const MAX_QUERY_FAVORITES = 20;
 const MAX_SIZE_MB = 10240;
+const MAX_ACTION_ITEMS = 10000;
+export const TARGET_ACTIONS = [
+  { id: "delete", label: "Delete permanently" },
+  { id: "trash", label: "Move to Trash" },
+  { id: "archive", label: "Archive" },
+  { id: "mark-read", label: "Mark as read" },
+  { id: "label", label: "Move to chosen label" }
+];
+const TARGET_ACTION_IDS = new Set(TARGET_ACTIONS.map((action) => action.id));
 
 export function clampDays(value) {
   const num = Number.parseInt(value, 10);
@@ -85,6 +135,28 @@ export function validateCustomLabel(value) {
     throw new Error("Enter a Gmail label name without quotes or control characters (up to 225 characters).");
   }
   return label;
+}
+
+export function validateCustomSearchQuery(value) {
+  if (typeof value !== "string") {
+    throw new Error("Enter a Gmail search query.");
+  }
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 500 || /[\u0000-\u001f\u007f]/.test(trimmed)) {
+    throw new Error("Enter a Gmail search query of 1–500 characters without control characters.");
+  }
+  return trimmed.replace(/\s+/g, " ");
+}
+
+function normalizeCustomSearchQuery(value) {
+  if (typeof value !== "string" || !value.trim()) {
+    return "";
+  }
+  try {
+    return validateCustomSearchQuery(value);
+  } catch {
+    return "";
+  }
 }
 
 function normalizeCustomLabels(value) {
@@ -126,7 +198,8 @@ export function normalizeSearchFilters(filters = {}) {
       : "",
     hasAttachment: Boolean(value.hasAttachment),
     readState: value.readState === "read" || value.readState === "unread" ? value.readState : "any",
-    automatedOnly: Boolean(value.automatedOnly)
+    automatedOnly: Boolean(value.automatedOnly),
+    excludeCalendarInvites: Boolean(value.excludeCalendarInvites)
   };
 }
 
@@ -219,6 +292,9 @@ function buildSearchFilterTerms(filters) {
   if (value.automatedOnly) {
     terms.push("{from:noreply from:no-reply from:donotreply from:do-not-reply from:notification from:notifications from:automated}");
   }
+  if (value.excludeCalendarInvites) {
+    terms.push("-has:calendar");
+  }
   return terms;
 }
 
@@ -245,6 +321,215 @@ export function buildCustomLabelQuery(label, daysOld, filters = DEFAULT_SEARCH_F
   return buildQuery(`label:"${safeLabel}" -in:spam -in:trash`, daysOld, filters);
 }
 
+export function buildTargetActionQuery(query, action, destinationLabel = "") {
+  if (!TARGET_ACTION_IDS.has(action)) {
+    throw new Error(`Unknown cleanup action: ${action}`);
+  }
+  if (action === "archive" && !/\bin:inbox\b/.test(query)) {
+    return `${query} in:inbox`;
+  }
+  if (action === "mark-read" && !/\bis:unread\b/.test(query)) {
+    return `${query} is:unread`;
+  }
+  if (action === "label") {
+    const label = validateCustomLabel(destinationLabel);
+    return `${query} -label:"${label}"`;
+  }
+  return query;
+}
+
+function normalizeFolderActions(value, defaultAction) {
+  const stored = value && typeof value === "object" ? value : {};
+  const actions = {};
+  for (const folder of FOLDERS) {
+    const fallback = folder.permanentOnly ? "delete" : defaultAction;
+    const candidate = stored[folder.id];
+    const canUseAction = folder.id === "spam"
+      ? candidate === "delete" || candidate === "trash"
+      : folder.id === "trash"
+        ? candidate === "delete"
+        : TARGET_ACTION_IDS.has(candidate);
+    actions[folder.id] = canUseAction ? candidate : fallback;
+  }
+  return actions;
+}
+
+function normalizeCustomLabelActions(value, labels, defaultAction) {
+  const stored = value && typeof value === "object" ? value : {};
+  return Object.fromEntries(labels.map((label) => [
+    label,
+    TARGET_ACTION_IDS.has(stored[label]) ? stored[label] : defaultAction
+  ]));
+}
+
+function normalizeTargetAgeDays(value, labels) {
+  const stored = value && typeof value === "object" ? value : {};
+  const keys = new Set([...FOLDERS.map((folder) => folder.id), ...labels.map((label) => `custom:${label}`)]);
+  const result = {};
+  for (const key of keys) {
+    const days = Number.parseInt(stored[key], 10);
+    if (Number.isFinite(days) && days >= 1) {
+      result[key] = Math.min(days, 3650);
+    }
+  }
+  return result;
+}
+
+function normalizeAgePresets(value) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const presets = [];
+  for (const candidate of value) {
+    if (!candidate || typeof candidate.name !== "string") {
+      continue;
+    }
+    const name = candidate.name.trim();
+    if (!name || name.length > 24 || /[\u0000-\u001f\u007f]/.test(name)) {
+      continue;
+    }
+    if (presets.some((preset) => preset.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+      continue;
+    }
+    const days = Number.parseInt(candidate.days, 10);
+    if (!Number.isFinite(days) || days < 1) {
+      continue;
+    }
+    presets.push({ name, days: Math.min(days, 3650) });
+    if (presets.length === MAX_AGE_PRESETS) {
+      break;
+    }
+  }
+  return presets;
+}
+
+function normalizeActionLimit(value) {
+  const limit = Number.parseInt(value, 10);
+  if (!Number.isFinite(limit) || limit < 1) {
+    return DEFAULT_SETTINGS.maxPerRun;
+  }
+  return Math.min(limit, MAX_ACTION_ITEMS);
+}
+
+function normalizeDestinationLabel(value) {
+  if (typeof value !== "string" || !value.trim()) {
+    return "";
+  }
+  const label = value.trim();
+  return label.length <= 225 && !/[\u0000-\u001f\u007f"\\]/.test(label) ? label : "";
+}
+
+function normalizeReminderMap(value, labels) {
+  const stored = value && typeof value === "object" ? value : {};
+  const keys = new Set([...FOLDERS.map((folder) => folder.id), ...labels.map((label) => `custom:${label}`)]);
+  const result = {};
+  for (const key of keys) {
+    const days = Number.parseInt(stored[key], 10);
+    if ([7, 30, 90].includes(days)) {
+      result[key] = days;
+    }
+  }
+  return result;
+}
+
+function normalizeLastCleanedAt(value, labels) {
+  const stored = value && typeof value === "object" ? value : {};
+  const keys = new Set([...FOLDERS.map((folder) => folder.id), ...labels.map((label) => `custom:${label}`)]);
+  const result = {};
+  for (const key of keys) {
+    const timestamp = stored[key];
+    if (typeof timestamp === "string" && !Number.isNaN(Date.parse(timestamp))) {
+      result[key] = new Date(timestamp).toISOString();
+    }
+  }
+  return result;
+}
+
+function normalizeQueryFavorites(value) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const favorites = [];
+  for (const candidate of value) {
+    if (!candidate || typeof candidate.name !== "string" || typeof candidate.query !== "string") {
+      continue;
+    }
+    const name = candidate.name.trim();
+    if (!name || name.length > 32 || /[\u0000-\u001f\u007f]/.test(name) ||
+        favorites.some((item) => item.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+      continue;
+    }
+    let query;
+    try {
+      query = validateCustomSearchQuery(candidate.query);
+    } catch {
+      continue;
+    }
+    favorites.push({ name, query });
+    if (favorites.length === MAX_QUERY_FAVORITES) {
+      break;
+    }
+  }
+  return favorites;
+}
+
+function normalizeProfileSettings(value) {
+  const stored = value && typeof value === "object" ? value : {};
+  const profileSettings = { ...DEFAULT_SETTINGS, ...stored };
+  profileSettings.daysOld = clampDays(profileSettings.daysOld);
+  profileSettings.folders = Array.isArray(profileSettings.folders)
+    ? profileSettings.folders.filter((id) => Boolean(FOLDER_MAP[id]))
+    : [...DEFAULT_SETTINGS.folders];
+  profileSettings.customLabels = normalizeCustomLabels(profileSettings.customLabels);
+  profileSettings.filters = normalizeSearchFilters(profileSettings.filters);
+  if (profileSettings.nonTrashAction !== "trash" && profileSettings.nonTrashAction !== "delete") {
+    profileSettings.nonTrashAction = "trash";
+  }
+  profileSettings.folderActions = normalizeFolderActions(stored.folderActions, profileSettings.nonTrashAction);
+  profileSettings.customLabelActions = normalizeCustomLabelActions(
+    stored.customLabelActions,
+    profileSettings.customLabels,
+    profileSettings.nonTrashAction
+  );
+  profileSettings.targetAgeDays = normalizeTargetAgeDays(stored.targetAgeDays, profileSettings.customLabels);
+  profileSettings.agePresets = normalizeAgePresets(profileSettings.agePresets);
+  profileSettings.maxPerRun = normalizeActionLimit(profileSettings.maxPerRun);
+  profileSettings.destinationLabel = normalizeDestinationLabel(profileSettings.destinationLabel);
+  profileSettings.reminderDays = normalizeReminderMap(stored.reminderDays, profileSettings.customLabels);
+  profileSettings.customSearchQuery = normalizeCustomSearchQuery(profileSettings.customSearchQuery);
+  profileSettings.dryRun = Boolean(profileSettings.dryRun);
+  return profileSettings;
+}
+
+function normalizeProfiles(value) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const profiles = [];
+  for (const candidate of value) {
+    if (!candidate || typeof candidate.name !== "string") {
+      continue;
+    }
+    const name = candidate.name.trim();
+    if (!name || name.length > 32 || /[\u0000-\u001f\u007f]/.test(name) ||
+        profiles.some((profile) => profile.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+      continue;
+    }
+    profiles.push({ name, settings: normalizeProfileSettings(candidate.settings) });
+    if (profiles.length === MAX_SAVED_PROFILES) {
+      break;
+    }
+  }
+  return profiles;
+}
+
+function normalizeGmailAccount(value) {
+  if (value === "auto") {
+    return value;
+  }
+  return typeof value === "string" && /^\d{1,2}$/.test(value) ? value : "auto";
+}
+
 export function buildGmailSearchHash(query) {
   return `#search/${encodeURIComponent(query)}`;
 }
@@ -253,11 +538,19 @@ export function parseGmailAccountLabel(tabUrl) {
   if (!tabUrl || !tabUrl.startsWith(GMAIL_ORIGIN)) {
     return "";
   }
-  const match = tabUrl.match(/\/mail\/u\/(\d+)/);
-  if (match) {
-    return `Gmail tab connected (account #${Number(match[1]) + 1})`;
+  const accountIndex = getGmailAccountIndex(tabUrl);
+  if (accountIndex === null) {
+    return "Gmail tab connected";
   }
-  return "Gmail tab connected";
+  return `Gmail tab connected (account #${Number(accountIndex) + 1})`;
+}
+
+export function getGmailAccountIndex(tabUrl) {
+  if (!tabUrl || !tabUrl.startsWith(GMAIL_ORIGIN)) {
+    return null;
+  }
+  const match = tabUrl.match(/\/mail\/u\/(\d+)/);
+  return match ? match[1] : null;
 }
 
 export function getGmailBaseUrl(tabUrl) {
@@ -309,7 +602,8 @@ export function parseGmailCountText(rawText) {
 
 export async function getSettings() {
   const stored = await chrome.storage.local.get("settings");
-  const merged = { ...DEFAULT_SETTINGS, ...(stored.settings || {}) };
+  const storedSettings = stored.settings || {};
+  const merged = { ...DEFAULT_SETTINGS, ...storedSettings };
   merged.daysOld = clampDays(merged.daysOld);
   merged.folders = Array.isArray(merged.folders)
     ? merged.folders.filter((id) => Boolean(FOLDER_MAP[id]))
@@ -319,6 +613,23 @@ export async function getSettings() {
   if (merged.nonTrashAction !== "trash" && merged.nonTrashAction !== "delete") {
     merged.nonTrashAction = "trash";
   }
+  merged.folderActions = normalizeFolderActions(storedSettings.folderActions, merged.nonTrashAction);
+  merged.customLabelActions = normalizeCustomLabelActions(
+    storedSettings.customLabelActions,
+    merged.customLabels,
+    merged.nonTrashAction
+  );
+  merged.targetAgeDays = normalizeTargetAgeDays(storedSettings.targetAgeDays, merged.customLabels);
+  merged.agePresets = normalizeAgePresets(merged.agePresets);
+  merged.maxPerRun = normalizeActionLimit(merged.maxPerRun);
+  merged.destinationLabel = normalizeDestinationLabel(merged.destinationLabel);
+  merged.reminderDays = normalizeReminderMap(storedSettings.reminderDays, merged.customLabels);
+  merged.lastCleanedAt = normalizeLastCleanedAt(storedSettings.lastCleanedAt, merged.customLabels);
+  merged.profiles = normalizeProfiles(merged.profiles);
+  merged.queryFavorites = normalizeQueryFavorites(merged.queryFavorites);
+  merged.customSearchQuery = normalizeCustomSearchQuery(merged.customSearchQuery);
+  merged.gmailAccount = normalizeGmailAccount(merged.gmailAccount);
+  merged.onboardingCompleted = Boolean(merged.onboardingCompleted);
   merged.dryRun = Boolean(merged.dryRun);
   return merged;
 }
@@ -329,6 +640,15 @@ export async function saveSettings(partial) {
   if (partial.filters) {
     next.filters = { ...current.filters, ...partial.filters };
   }
+  if (partial.folderActions) {
+    next.folderActions = { ...partial.folderActions };
+  }
+  if (partial.customLabelActions) {
+    next.customLabelActions = { ...partial.customLabelActions };
+  }
+  if (partial.targetAgeDays) {
+    next.targetAgeDays = { ...partial.targetAgeDays };
+  }
   next.daysOld = clampDays(next.daysOld);
   next.folders = Array.isArray(next.folders)
     ? next.folders.filter((id) => Boolean(FOLDER_MAP[id]))
@@ -338,6 +658,23 @@ export async function saveSettings(partial) {
   if (next.nonTrashAction !== "trash" && next.nonTrashAction !== "delete") {
     next.nonTrashAction = "trash";
   }
+  next.folderActions = normalizeFolderActions(next.folderActions, next.nonTrashAction);
+  next.customLabelActions = normalizeCustomLabelActions(
+    next.customLabelActions,
+    next.customLabels,
+    next.nonTrashAction
+  );
+  next.targetAgeDays = normalizeTargetAgeDays(next.targetAgeDays, next.customLabels);
+  next.agePresets = normalizeAgePresets(next.agePresets);
+  next.maxPerRun = normalizeActionLimit(next.maxPerRun);
+  next.destinationLabel = normalizeDestinationLabel(next.destinationLabel);
+  next.reminderDays = normalizeReminderMap(next.reminderDays, next.customLabels);
+  next.lastCleanedAt = normalizeLastCleanedAt(next.lastCleanedAt, next.customLabels);
+  next.profiles = normalizeProfiles(next.profiles);
+  next.queryFavorites = normalizeQueryFavorites(next.queryFavorites);
+  next.customSearchQuery = normalizeCustomSearchQuery(next.customSearchQuery);
+  next.gmailAccount = normalizeGmailAccount(next.gmailAccount);
+  next.onboardingCompleted = Boolean(next.onboardingCompleted);
   next.dryRun = Boolean(next.dryRun);
   await chrome.storage.local.set({ settings: next });
   return next;

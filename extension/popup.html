@@ -16,7 +16,10 @@
             <p id="tab-status" class="subtitle">Looking for an open Gmail tab…</p>
           </div>
         </div>
-        <button id="open-gmail-btn" class="icon-btn" type="button" hidden>Open Gmail</button>
+        <div class="header-actions">
+          <button id="onboarding-help" class="icon-btn" type="button">Help</button>
+          <button id="open-gmail-btn" class="icon-btn" type="button" hidden>Open Gmail</button>
+        </div>
       </header>
 
       <section id="no-tab-banner" class="banner info" hidden>
@@ -33,10 +36,25 @@
       <main class="content">
         <!-- Clean Tab -->
         <section id="panel-clean" role="tabpanel" class="panel">
+          <section id="onboarding-card" class="card onboarding-card" role="dialog" aria-modal="true" aria-labelledby="onboarding-heading" hidden>
+            <div class="card-header">
+              <h2 id="onboarding-heading"></h2>
+              <button id="onboarding-skip" class="link-btn" type="button">Skip</button>
+            </div>
+            <p id="onboarding-copy"></p>
+            <div class="button-row">
+              <button id="onboarding-back" class="btn-secondary" type="button">Back</button>
+              <button id="onboarding-next" class="btn-primary" type="button">Next</button>
+            </div>
+          </section>
+
           <div class="card">
             <div class="card-header">
               <h2>Folders to clean</h2>
-              <button id="select-default-folders" class="link-btn" type="button">Reset targets</button>
+              <div class="folder-actions">
+                <button id="clear-all-targets" class="link-btn" type="button">Clear all</button>
+                <button id="select-default-folders" class="link-btn" type="button">Reset targets</button>
+              </div>
             </div>
             <div id="folder-list" class="folder-list"></div>
             <div class="custom-label-section">
@@ -50,7 +68,30 @@
             </div>
           </div>
 
+          <div class="card profile-card">
+            <div class="card-header">
+              <h2>Cleanup profiles</h2>
+              <button id="remove-profile" class="link-btn" type="button">Remove</button>
+            </div>
+            <div class="field-row">
+              <label for="profile-select">Saved profile</label>
+              <select id="profile-select">
+                <option value="">Choose a profile</option>
+              </select>
+            </div>
+            <div class="custom-label-controls">
+              <input id="profile-name-input" type="text" maxlength="32" placeholder="New profile name">
+              <button id="save-profile" class="link-btn" type="button">Save current</button>
+            </div>
+          </div>
+
           <div class="card">
+            <div class="field-row">
+              <label for="gmail-account-select">Gmail account</label>
+              <select id="gmail-account-select">
+                <option value="auto">Auto (active tab)</option>
+              </select>
+            </div>
             <div class="field-row">
               <label for="age-select">Older than</label>
               <div class="age-controls">
@@ -71,12 +112,28 @@
               </div>
             </div>
 
+            <div class="field-row">
+              <label for="max-per-run-input">Max conversations per run</label>
+              <input id="max-per-run-input" type="number" min="1" max="10000" step="1" value="500">
+            </div>
+            <div class="age-preset-row">
+              <label class="field-label" for="age-preset-name-input">Save current age as preset</label>
+              <div class="custom-label-controls">
+                <input id="age-preset-name-input" type="text" maxlength="24" placeholder="Preset name">
+                <button id="save-age-preset" class="link-btn" type="button">Save</button>
+              </div>
+            </div>
+
             <div id="non-trash-action-row" class="field-row" hidden>
-              <label for="non-trash-action">Category/custom-label action</label>
+              <label for="non-trash-action">Default category/custom-label action</label>
               <select id="non-trash-action">
                 <option value="trash">Move to Trash (safe)</option>
                 <option value="delete">Delete permanently</option>
               </select>
+            </div>
+            <div id="destination-label-row" class="filter-field" hidden>
+              <label for="destination-label-input">Move matching mail to</label>
+              <input id="destination-label-input" type="text" maxlength="225" placeholder="Existing Gmail label">
             </div>
 
             <details id="advanced-filters" class="advanced-filters">
@@ -129,6 +186,26 @@
                   <span>Likely automated / no-reply senders</span>
                   <input id="automated-only-toggle" type="checkbox">
                 </label>
+                <label class="toggle-row">
+                  <span>Exclude calendar invitations</span>
+                  <input id="exclude-calendar-toggle" type="checkbox">
+                </label>
+                <div class="filter-field">
+                  <label for="custom-query-input">Gmail search favorite</label>
+                  <input id="custom-query-input" type="text" maxlength="500" placeholder="from:news@example.com older_than:90d">
+                  <div class="custom-label-controls query-favorite-controls">
+                    <input id="query-favorite-name" type="text" maxlength="32" placeholder="Favorite name">
+                    <button id="save-query-favorite" class="link-btn" type="button">Save</button>
+                  </div>
+                  <div class="custom-label-controls query-favorite-controls">
+                    <select id="query-favorite-select" aria-label="Saved Gmail search favorites">
+                      <option value="">Choose a saved search</option>
+                    </select>
+                    <button id="open-query-favorite" class="link-btn" type="button">Open</button>
+                    <button id="remove-query-favorite" class="link-btn" type="button">Remove</button>
+                  </div>
+                  <p class="field-help">Favorites open in a separate Gmail tab and do not change cleanup targets.</p>
+                </div>
                 <p class="field-help">
                   Filters combine with the selected folder. Date filters replace “Older than”. Automated matching checks common sender terms such as noreply, no-reply, notifications, and automated.
                 </p>
@@ -163,6 +240,7 @@
               </div>
               <span id="approx-note" class="pill" hidden>Estimated</span>
             </div>
+            <p id="run-limit-note" class="helper-text"></p>
             <button id="action-button" class="btn-danger" type="button" hidden>
               Clean up messages
             </button>
@@ -172,6 +250,10 @@
             <h2>Confirm cleanup</h2>
             <p id="confirm-summary"></p>
             <p id="confirm-warning" class="confirm-warning">Permanent deletions bypass Trash and cannot be undone.</p>
+            <label id="permanent-optin-row" class="toggle-row" hidden>
+              <span>Allow permanent deletion for this run</span>
+              <input id="permanent-optin" type="checkbox">
+            </label>
             <div class="button-row">
               <button id="cancel-confirm" class="btn-secondary" type="button">Cancel</button>
               <button id="confirm-cleanup" class="btn-danger" type="button">Confirm</button>

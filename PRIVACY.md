@@ -14,10 +14,13 @@ TrashDash is designed with privacy as a core requirement.
 ## Local Browser Storage
 
 The extension uses `chrome.storage.local` solely on your device to store:
-- Selected folder checkboxes and age filter preferences.
+- Selected folder/category targets, per-target actions and age thresholds, named age presets and cleanup profiles, the per-run limit, destination Gmail label, selected Gmail account index, and reminder timestamps.
 - Custom label targets and user-entered search filter preferences.
+- Named Gmail search favorites.
 - Dry-run toggle preference.
-- Local cleanup activity history (timestamp, folder labels, and aggregate counts — capped at the last 50 runs).
+- Local cleanup activity history (timestamp, target labels, action types, destination label when used, and aggregate counts — capped at the last 50 runs).
+
+The run-specific permanent-deletion opt-in is not saved as a preference; it must be checked again for each run. Account selection stores only Gmail's `/u/<index>` account number, not an email address. Reminders are evaluated locally when the popup opens; no background alarm or notification is scheduled.
 
 You can clear this history at any time from the **History → Clear** button or by removing the extension.
 
@@ -28,6 +31,7 @@ You can clear this history at any time from the **History → Clear** button or 
 | `activeTab` | Connect to your active Gmail tab when you open the popup. |
 | `scripting` | Inject `content.js` on demand into your open Gmail tab. |
 | `storage` | Persist preferences and local history inside Chrome. |
+| `clipboardWrite` | Copy a generated Gmail search query only when you use the **Copy** control. |
 | `https://mail.google.com/*` | Locate and run cleanups inside your open Gmail tab only. |
 
 ## Contact
