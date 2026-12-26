@@ -1110,3 +1110,10 @@ export function normalizeExportFields(fields) {
   const allowed = fields.filter((field) => HISTORY_EXPORT_FIELDS.includes(field));
   return allowed.length ? [...new Set(allowed)] : ["timestamp", "mode", "status", "totalCount"];
 }
+
+export function getHistoryEntryLabel(entry) {
+  if (entry?.status === "error") return "Stopped";
+  if (entry?.mode === "dry-run") return "Dry-run (no changes)";
+  if (entry?.mode === "scan") return "Scan only";
+  return "Cleaned";
+}

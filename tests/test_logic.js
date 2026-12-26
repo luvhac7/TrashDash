@@ -609,6 +609,13 @@ async function runTests() {
     assert(normalizeExportFields([]).includes("timestamp"), "falls back when empty");
   });
 
+  await test("getHistoryEntryLabel distinguishes dry-run, scan-only, and live entries", async () => {
+    assertEqual(getHistoryEntryLabel({ mode: "dry-run", status: "success" }), "Dry-run (no changes)", "dry run");
+    assertEqual(getHistoryEntryLabel({ mode: "scan", status: "success" }), "Scan only", "scan only");
+    assertEqual(getHistoryEntryLabel({ mode: "direct", status: "error" }), "Stopped", "error");
+    assertEqual(getHistoryEntryLabel({ mode: "direct", status: "success" }), "Cleaned", "cleaned");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
