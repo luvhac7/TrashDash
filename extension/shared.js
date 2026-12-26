@@ -796,3 +796,16 @@ export function formatPartialFailureReport(failures) {
     .map((item) => `${item.label}: ${item.error || "Unknown error"} (${item.processedCount || 0} processed)`)
     .join("; ");
 }
+
+export const GMAIL_MESSAGE_TIMEOUT_MS = 25000;
+
+export function classifyTabError(error) {
+  const msg = String(error?.message || error || "");
+  if (/timeout|timed out/i.test(msg)) {
+    return "Gmail tab did not respond in time. Keep the Gmail tab open and try again.";
+  }
+  if (/receiving end does not exist|could not establish connection/i.test(msg)) {
+    return "Lost connection to the Gmail tab. Refresh Gmail and run the scan again.";
+  }
+  return msg || "Unexpected Gmail tab error.";
+}
