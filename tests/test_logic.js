@@ -543,6 +543,12 @@ async function runTests() {
     assertEqual(formatBadgeCount(2500), "999+", "capped count");
   });
 
+  await test("serializeSettingsExport wraps settings with schema metadata", async () => {
+    const parsed = JSON.parse(serializeSettingsExport({ daysOld: 45 }));
+    assertEqual(parsed.schemaVersion, 1, "version included");
+    assertEqual(parsed.settings.daysOld, 45, "settings preserved");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

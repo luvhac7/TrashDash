@@ -1004,3 +1004,11 @@ export function formatBadgeCount(count) {
   }
   return num > 999 ? "999+" : String(num);
 }
+
+export function serializeSettingsExport(settingsObj) {
+  return JSON.stringify({
+    schemaVersion: 1,
+    exportedAt: new Date().toISOString(),
+    settings: settingsObj || DEFAULT_SETTINGS
+  }, null, 2);
+}

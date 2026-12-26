@@ -47,7 +47,8 @@ import {
   buildCompletionReport,
   translateUi,
   getLocaleDirection,
-  formatBadgeCount
+  formatBadgeCount,
+  serializeSettingsExport
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -91,6 +92,7 @@ const elements = {
   profileSelect: document.querySelector("#profile-select"),
   profileName: document.querySelector("#profile-name-input"),
   saveProfile: document.querySelector("#save-profile"),
+  exportSettingsBtn: document.querySelector("#export-settings-btn"),
   removeProfile: document.querySelector("#remove-profile"),
   gmailAccount: document.querySelector("#gmail-account-select"),
   customQuery: document.querySelector("#custom-query-input"),
@@ -1828,6 +1830,16 @@ async function init() {
 
   elements.profileSelect.addEventListener("change", () => void applySelectedProfile());
   elements.saveProfile.addEventListener("click", () => void saveCurrentProfile());
+  elements.exportSettingsBtn.addEventListener("click", () => {
+    const blob = new Blob([serializeSettingsExport(settings)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "trashdash-settings.json";
+    link.click();
+    URL.revokeObjectURL(url);
+    setStatus("Exported cleanup settings JSON.", "success");
+  });
   elements.profileName.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
