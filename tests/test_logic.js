@@ -463,6 +463,12 @@ async function runTests() {
     );
   });
 
+  await test("isTransientUiFailure detects retryable Gmail UI errors", async () => {
+    assert(isTransientUiFailure("Gmail did not confirm the action."), "unconfirmed");
+    assert(isTransientUiFailure("Gmail's Move to menu did not open."), "menu");
+    assert(!isTransientUiFailure("Invalid label name"), "non-transient");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

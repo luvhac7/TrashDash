@@ -874,3 +874,9 @@ export function filterLabelsByQuery(labels, query) {
   }
   return list.filter((label) => String(label).toLocaleLowerCase().includes(term));
 }
+
+export function isTransientUiFailure(message) {
+  return /timed out|still showing a previous action|did not confirm|did not open|temporarily unavailable/i.test(
+    String(message || "")
+  );
+}
