@@ -993,3 +993,11 @@ export const RTL_LOCALES = new Set(["ar", "he", "fa", "ur"]);
 export function getLocaleDirection(locale = "en") {
   return RTL_LOCALES.has(String(locale || "").split("-")[0]) ? "rtl" : "ltr";
 }
+
+export function formatBadgeCount(count) {
+  const num = Math.max(0, Math.floor(Number(count) || 0));
+  if (num === 0) {
+    return "";
+  }
+  return num > 999 ? "999+" : String(num);
+}

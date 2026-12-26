@@ -46,7 +46,8 @@ import {
   formatDryRunSummary,
   buildCompletionReport,
   translateUi,
-  getLocaleDirection
+  getLocaleDirection,
+  formatBadgeCount
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -1100,6 +1101,10 @@ function renderScanResults(scan) {
   }
   elements.comparisonCard.hidden = !scan.comparison?.length;
   elements.totalCount.textContent = scan.totalDisplay;
+  if (chrome.action?.setBadgeText) {
+    void chrome.action.setBadgeText({ text: formatBadgeCount(scan.totalCount) });
+    void chrome.action.setBadgeBackgroundColor?.({ color: scan.approximate ? "#8a5300" : "#1a73e8" });
+  }
   elements.approxNote.hidden = false;
   elements.approxNote.textContent = scan.approximate ? "Estimated" : "Exact";
   elements.approxExplanation.hidden = false;
