@@ -1332,6 +1332,18 @@ async function continueScan(progress, retryFailures = false) {
     lastScan = buildScanResult(progress);
     setProgress(false);
     renderScanResults(lastScan);
+    if (!scanCancelled && settings.recordScanHistory) {
+      await appendHistory({
+        id: `${Date.now()}-scan`,
+        timestamp: new Date().toISOString(),
+        mode: "scan",
+        status: "success",
+        daysOld: lastScan.daysOld,
+        ageSummary: lastScan.ageSummary,
+        folders: lastScan.items.map((item) => item.label),
+        totalCount: lastScan.totalCount
+      });
+    }
     if (!scanCancelled && settings.desktopNotifications && typeof Notification !== "undefined" && Notification.permission === "granted") {
       new Notification("TrashDash scan complete", { body: `${lastScan.totalDisplay} matching conversation(s).` });
     }
