@@ -557,6 +557,16 @@ async function runTests() {
     assert(threw, "invalid JSON throws");
   });
 
+  await test("getProfilesForAccount filters profiles bound to another Gmail account", async () => {
+    const profiles = [
+      { name: "Shared", settings: { gmailAccount: "auto" } },
+      { name: "Work", settings: { gmailAccount: "1" } },
+      { name: "Personal", settings: { gmailAccount: "0" } }
+    ];
+    assertDeepEqual(getProfilesForAccount(profiles, "1").map((p) => p.name), ["Shared", "Work"], "account 1");
+    assertEqual(getProfilesForAccount(profiles, "auto").length, 3, "auto returns all");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

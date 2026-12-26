@@ -1028,3 +1028,15 @@ export function parseImportedSettings(rawJson) {
   }
   return payload;
 }
+
+export function getProfilesForAccount(profiles, accountIndex = "auto") {
+  const list = Array.isArray(profiles) ? profiles : [];
+  if (accountIndex === "auto" || accountIndex === null || accountIndex === undefined) {
+    return list;
+  }
+  const target = String(accountIndex);
+  return list.filter((profile) => {
+    const bound = profile?.settings?.gmailAccount;
+    return !bound || bound === "auto" || String(bound) === target;
+  });
+}
