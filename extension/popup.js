@@ -150,6 +150,7 @@ const elements = {
   restoreTrashBtn: document.querySelector("#restore-trash-btn"),
   completionReport: document.querySelector("#completion-report"),
   completionReportText: document.querySelector("#completion-report-text"),
+  srAnnouncer: document.querySelector("#sr-announcer"),
   status: document.querySelector("#status"),
   historyList: document.querySelector("#history-list"),
   exportHistory: document.querySelector("#export-history"),
@@ -164,9 +165,18 @@ let onboardingStep = 0;
 let savedScanProgress = null;
 let scanCancelled = false;
 
+function announce(message) {
+  if (!elements.srAnnouncer) return;
+  elements.srAnnouncer.textContent = "";
+  if (message) {
+    elements.srAnnouncer.textContent = message;
+  }
+}
+
 function setStatus(message, tone = "") {
   elements.status.textContent = message;
   elements.status.className = "status" + (tone ? ` ${tone}` : "");
+  if (message) announce(message);
 }
 
 function renderOnboarding() {
