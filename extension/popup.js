@@ -24,7 +24,8 @@ import {
   validateCustomLabel,
   validateCustomSearchQuery,
   validateSearchFilters,
-  explainResultPrecision
+  explainResultPrecision,
+  buildCountComparison
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -99,6 +100,8 @@ const elements = {
   resultsAgePill: document.querySelector("#results-age-pill"),
   breakdownList: document.querySelector("#breakdown-list"),
   approxExplanation: document.querySelector("#approx-explanation"),
+  comparisonCard: document.querySelector("#comparison-card"),
+  comparisonList: document.querySelector("#comparison-list"),
   totalCount: document.querySelector("#total-count"),
   approxNote: document.querySelector("#approx-note"),
   runLimitNote: document.querySelector("#run-limit-note"),
@@ -806,6 +809,7 @@ function invalidateScan() {
   lastScan = null;
   elements.results.hidden = true;
   elements.confirmCard.hidden = true;
+  elements.comparisonCard.hidden = true;
 }
 
 async function onFolderToggle(folderId, checked) {
@@ -912,6 +916,18 @@ function renderScanResults(scan) {
     elements.breakdownList.append(row);
   }
 
+  elements.comparisonList.textContent = "";
+  for (const comparison of scan.comparison || []) {
+    const row = document.createElement("div");
+    row.className = "comparison-row";
+    const label = document.createElement("span");
+    label.textContent = comparison.label;
+    const counts = document.createElement("strong");
+    counts.textContent = `${comparison.beforeDisplay} → ${comparison.afterDisplay} · ${comparison.processedCount} processed`;
+    row.append(label, counts);
+    elements.comparisonList.append(row);
+  }
+  elements.comparisonCard.hidden = !scan.comparison?.length;
   elements.totalCount.textContent = scan.totalDisplay;
   elements.approxNote.hidden = false;
   elements.approxNote.textContent = scan.approximate ? "Estimated" : "Exact";
@@ -1174,6 +1190,7 @@ async function executeCleanup() {
   const actionTotals = {};
   let remainingBudget = settings.maxPerRun;
   const completedTargets = [];
+  const comparisons = [];
   let limitReached = false;
 
   try {
@@ -1198,6 +1215,9 @@ async function executeCleanup() {
       });
 
       const processedCount = Math.max(0, Number(response.result?.processedCount) || 0);
+      if (response.result) {
+        comparisons.push(buildCountComparison(target, response.result));
+      }
       actionTotals[target.action] = (actionTotals[target.action] || 0) + processedCount;
       remainingBudget = Math.max(0, remainingBudget - processedCount);
       if (remainingBudget === 0 &&
@@ -1252,8 +1272,9 @@ async function executeCleanup() {
       `Actions complete: ${summary.join(", ") || "no conversations processed"}.${limitReached ? ` The ${settings.maxPerRun.toLocaleString()}-conversation run limit was reached; scan again to continue.` : ""}`,
       "success"
     );
-    lastScan = null;
-    elements.results.hidden = true;
+    lastScan = { ...currentScan, comparison: comparisons };
+    renderScanResults(lastScan);
+    elements.actionButton.hidden = true;
   } catch (error) {
     setProgress(false);
     await appendHistory({

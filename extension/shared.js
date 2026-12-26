@@ -717,3 +717,18 @@ export function explainResultPrecision(approximate) {
     ? "Counts marked with + are estimates: Gmail reports “of many” or “about”, so the total may be larger."
     : "Exact count reported directly by Gmail for the current search query.";
 }
+
+export function buildCountComparison(target, result) {
+  const remainingCount = Math.max(0, Number(result?.remainingCount) || 0);
+  const processedCount = Math.max(0, Number(result?.processedCount) || 0);
+  const afterDisplay = result?.remainingDisplay || remainingCount.toLocaleString();
+  return {
+    id: target.id,
+    label: target.label,
+    beforeCount: target.count,
+    beforeDisplay: target.display || String(target.count),
+    afterCount: remainingCount,
+    afterDisplay: result?.remainingApproximate && !afterDisplay.endsWith("+") ? `${afterDisplay}+` : afterDisplay,
+    processedCount
+  };
+}

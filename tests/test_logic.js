@@ -345,6 +345,16 @@ async function runTests() {
     assert(explainResultPrecision(false).includes("Exact count"), "exact copy");
   });
 
+  await test("buildCountComparison formats before and after counts", async () => {
+    const cmp = buildCountComparison(
+      { id: "spam", label: "Spam", count: 40, display: "40" },
+      { remainingCount: 10, remainingDisplay: "10", remainingApproximate: false, processedCount: 30 }
+    );
+    assertEqual(cmp.beforeDisplay, "40", "before count");
+    assertEqual(cmp.afterDisplay, "10", "after count");
+    assertEqual(cmp.processedCount, 30, "processed count");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

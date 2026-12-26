@@ -392,6 +392,8 @@
         ok: true,
         initialCount,
         remainingCount: current.count,
+        remainingDisplay: current.display,
+        remainingApproximate: current.approximate,
         processedCount,
         passes
       };
@@ -400,6 +402,8 @@
         ok: false,
         initialCount,
         remainingCount: current.count,
+        remainingDisplay: current.display,
+        remainingApproximate: current.approximate,
         processedCount,
         passes,
         error: error.message
