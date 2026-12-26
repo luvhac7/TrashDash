@@ -1146,3 +1146,18 @@ export function buildPrivacyDiagnostics({ settingsCount = 0, historyCount = 0, h
     hasPendingScan: Boolean(hasPendingScan)
   };
 }
+
+export function buildSanitizedSupportReport(settingsObj = {}, historyEntries = [], appVersion = "") {
+  const safeSettings = settingsObj || {};
+  return {
+    version: appVersion || "unknown",
+    schemaVersion: safeSettings.schemaVersion || SETTINGS_SCHEMA_VERSION,
+    folderCount: Array.isArray(safeSettings.folders) ? safeSettings.folders.length : 0,
+    customLabelCount: Array.isArray(safeSettings.customLabels) ? safeSettings.customLabels.length : 0,
+    dryRun: Boolean(safeSettings.dryRun),
+    readOnlyMode: Boolean(safeSettings.readOnlyMode),
+    historyCount: Array.isArray(historyEntries) ? historyEntries.length : 0,
+    locale: normalizeLocale(safeSettings.locale),
+    theme: ["system", "light", "dark"].includes(safeSettings.theme) ? safeSettings.theme : "system"
+  };
+}
