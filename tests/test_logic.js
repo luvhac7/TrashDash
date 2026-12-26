@@ -567,6 +567,12 @@ async function runTests() {
     assertEqual(getProfilesForAccount(profiles, "auto").length, 3, "auto returns all");
   });
 
+  await test("appendHistory skips recording when historyEnabled is false", async () => {
+    await saveSettings({ historyEnabled: false });
+    await appendHistory({ id: "skip-me" });
+    assertEqual((await getHistory()).length, 0, "history disabled");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

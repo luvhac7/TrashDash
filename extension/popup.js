@@ -171,6 +171,7 @@ const elements = {
   statusWrap: document.querySelector("#status-wrap"),
   dismissStatusBtn: document.querySelector("#dismiss-status-btn"),
   status: document.querySelector("#status"),
+  historyEnabledToggle: document.querySelector("#history-enabled-toggle"),
   historyList: document.querySelector("#history-list"),
   exportHistory: document.querySelector("#export-history"),
   clearHistory: document.querySelector("#clear-history")
@@ -878,6 +879,7 @@ function syncFormFromSettings() {
   document.body.classList.toggle("high-contrast", settings.highContrast);
   elements.compactLayoutToggle.checked = settings.compactLayout;
   elements.desktopNotifyToggle.checked = settings.desktopNotifications;
+  elements.historyEnabledToggle.checked = settings.historyEnabled;
   document.body.classList.toggle("compact", settings.compactLayout);
   elements.themeSelect.value = settings.theme;
   document.documentElement.dataset.theme = settings.theme;
@@ -2167,6 +2169,10 @@ async function init() {
     link.download = "trashdash-history.json";
     link.click();
     URL.revokeObjectURL(url);
+  });
+
+  elements.historyEnabledToggle.addEventListener("change", async () => {
+    settings = await saveSettings({ historyEnabled: elements.historyEnabledToggle.checked });
   });
 
   elements.clearHistory.addEventListener("click", async () => {
