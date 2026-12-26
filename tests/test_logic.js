@@ -774,6 +774,12 @@ async function runTests() {
     assertEqual(formatDurationMs(-5), "0 ms", "negative clamped");
   });
 
+  await test("supportsClipboardApi detects clipboard writeText availability", async () => {
+    assert(supportsClipboardApi({ clipboard: { writeText() {} } }), "supported");
+    assert(!supportsClipboardApi({}), "missing clipboard");
+    assert(!supportsClipboardApi(null), "null safe");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

@@ -1333,3 +1333,7 @@ export function formatDurationMs(ms) {
   const seconds = (value / 1000).toFixed(1);
   return `${seconds}s`;
 }
+
+export function supportsClipboardApi(navObj = typeof navigator !== "undefined" ? navigator : null) {
+  return Boolean(navObj?.clipboard && typeof navObj.clipboard.writeText === "function");
+}
