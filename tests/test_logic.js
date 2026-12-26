@@ -701,6 +701,13 @@ async function runTests() {
     assert(threw, "2025-02-29 rejected");
   });
 
+  await test("formatSizeRangeSummary formats size bounds clearly", async () => {
+    assertEqual(formatSizeRangeSummary("", ""), "", "empty");
+    assertEqual(formatSizeRangeSummary("5", ""), "> 5 MB", "min only");
+    assertEqual(formatSizeRangeSummary("", "20"), "< 20 MB", "max only");
+    assertEqual(formatSizeRangeSummary("5", "20"), "5–20 MB", "range");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

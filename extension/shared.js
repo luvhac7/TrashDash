@@ -1241,3 +1241,12 @@ export function countActiveFilters(filters = {}) {
   if (value.excludeCalendarInvites) count += 1;
   return count;
 }
+
+export function formatSizeRangeSummary(minSizeMb, maxSizeMb) {
+  const min = String(minSizeMb ?? "").trim();
+  const max = String(maxSizeMb ?? "").trim();
+  if (min && max) return `${min}–${max} MB`;
+  if (min) return `> ${min} MB`;
+  if (max) return `< ${max} MB`;
+  return "";
+}
