@@ -1043,3 +1043,8 @@ body.side-panel-mode {
   min-height: 100vh;
   border: 0;
 }
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}

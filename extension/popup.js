@@ -1440,6 +1440,7 @@ function showConfirmDialog() {
   setBusy(busy);
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   elements.confirmCard.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" });
+  elements.cancelConfirm.focus();
 }
 
 async function executeCleanup() {
@@ -2029,6 +2030,7 @@ async function init() {
   elements.cancelConfirm.addEventListener("click", () => {
     elements.confirmCard.hidden = true;
     updateActionButtonLabel();
+    elements.actionButton.focus();
   });
   elements.confirmCleanup.addEventListener("click", () => void executeCleanup());
   elements.restoreTrashBtn.addEventListener("click", async () => {
