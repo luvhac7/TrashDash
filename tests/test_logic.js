@@ -666,6 +666,13 @@ async function runTests() {
     assertDeepEqual(checkBrowserCompatibility({ hasTabs: true, hasScripting: false, hasStorage: true }), { compatible: false, missing: ["scripting"] }, "missing scripting");
   });
 
+  await test("compareVersions and evaluateManualUpdateCheck compare semver offline", async () => {
+    assertEqual(compareVersions("2.3.0", "2.4.0"), -1, "older detected");
+    assertEqual(compareVersions("2.3.0", "2.3.0"), 0, "equal");
+    assertEqual(compareVersions("3.0.0", "2.9.9"), 1, "newer");
+    assertEqual(evaluateManualUpdateCheck("2.3.0", "2.4.0").updateAvailable, true, "update available");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
