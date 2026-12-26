@@ -25,3 +25,6 @@ jobs:
 
       - name: Run extension validation & unit tests
         run: python3 tests/validate_extension.py
+
+      - name: Run large-mailbox performance check
+        run: python3 tests/run_perf.py
