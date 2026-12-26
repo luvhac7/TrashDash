@@ -1417,7 +1417,8 @@ function showConfirmDialog() {
   elements.confirmCard.hidden = false;
   elements.actionButton.hidden = true;
   setBusy(busy);
-  elements.confirmCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  elements.confirmCard.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" });
 }
 
 async function executeCleanup() {
