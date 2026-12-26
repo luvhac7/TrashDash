@@ -57,7 +57,13 @@ import {
   HISTORY_EXPORT_FIELDS,
   buildPrivacyDiagnostics,
   buildSanitizedSupportReport,
-  evaluateManualUpdateCheck
+  evaluateManualUpdateCheck,
+  checkBrowserCompatibility,
+  isSupportedChromiumBrowser,
+  getProfilesForAccount,
+  countActiveFilters,
+  DEFAULT_SEARCH_FILTERS,
+  getHistoryStats
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -91,6 +97,7 @@ const elements = {
   addCustomLabel: document.querySelector("#add-custom-label"),
   labelSearchInput: document.querySelector("#label-search-input"),
   customLabelList: document.querySelector("#custom-label-list"),
+  selectAllCategories: document.querySelector("#select-all-categories"),
   clearAllTargets: document.querySelector("#clear-all-targets"),
   maxPerRun: document.querySelector("#max-per-run-input"),
   safetyLimit: document.querySelector("#safety-limit-input"),
@@ -113,6 +120,8 @@ const elements = {
   openQueryFavorite: document.querySelector("#open-query-favorite"),
   removeQueryFavorite: document.querySelector("#remove-query-favorite"),
   advancedFilters: document.querySelector("#advanced-filters"),
+  activeFilterBadge: document.querySelector("#active-filter-badge"),
+  resetFiltersBtn: document.querySelector("#reset-filters-btn"),
   excludeStarred: document.querySelector("#exclude-starred-toggle"),
   excludeImportant: document.querySelector("#exclude-important-toggle"),
   afterDate: document.querySelector("#after-date-input"),
@@ -180,6 +189,8 @@ const elements = {
   dismissStatusBtn: document.querySelector("#dismiss-status-btn"),
   runDiagnosticsBtn: document.querySelector("#run-diagnostics-btn"),
   downloadSupportReportBtn: document.querySelector("#download-support-report-btn"),
+  checkLayoutBtn: document.querySelector("#check-layout-btn"),
+  openPermissionsBtn: document.querySelector("#open-permissions-btn"),
   manualVersionInput: document.querySelector("#manual-version-input"),
   checkVersionBtn: document.querySelector("#check-version-btn"),
   diagnosticsOutput: document.querySelector("#diagnostics-output"),
@@ -187,6 +198,7 @@ const elements = {
   historyEnabledToggle: document.querySelector("#history-enabled-toggle"),
   recordScanHistoryToggle: document.querySelector("#record-scan-history-toggle"),
   historyRetentionInput: document.querySelector("#history-retention-input"),
+  historyStats: document.querySelector("#history-stats"),
   historySearchInput: document.querySelector("#history-search-input"),
   historyStatusFilter: document.querySelector("#history-status-filter"),
   exportFieldsList: document.querySelector("#export-fields-list"),
@@ -753,10 +765,12 @@ function renderProfiles() {
   placeholder.value = "";
   placeholder.textContent = "Choose a profile";
   elements.profileSelect.append(placeholder);
+  const activeIndex = getGmailAccountIndex(activeGmailTab?.url || "") ?? settings.gmailAccount;
+  const matching = new Set(getProfilesForAccount(settings.profiles, activeIndex));
   for (const [index, profile] of settings.profiles.entries()) {
     const option = document.createElement("option");
     option.value = String(index);
-    option.textContent = profile.name;
+    option.textContent = matching.has(profile) ? profile.name : `${profile.name} (other account)`;
     elements.profileSelect.append(option);
   }
   if ([...elements.profileSelect.options].some((option) => option.value === selected)) {
@@ -943,6 +957,9 @@ function syncFormFromSettings() {
   elements.automatedOnly.checked = settings.filters.automatedOnly;
   elements.excludeCalendarInvites.checked = settings.filters.excludeCalendarInvites;
   elements.sortResults.value = settings.sortResultsByCount ? "count" : "folder";
+  const activeFilters = countActiveFilters(settings.filters);
+  elements.activeFilterBadge.hidden = activeFilters === 0;
+  elements.activeFilterBadge.textContent = `${activeFilters} active`;
   updateAgeFilterAvailability();
   updateActionButtonLabel();
 }
@@ -1742,6 +1759,8 @@ async function executeCleanup() {
 
 async function renderHistory() {
   const allHistory = await getHistory();
+  const stats = getHistoryStats(allHistory);
+  elements.historyStats.textContent = `${stats.totalRuns} run(s) · ${stats.totalConversations.toLocaleString()} processed · ${stats.dryRuns} dry-run · ${stats.errors} stopped`;
   const history = filterHistoryEntries(allHistory, {
     query: elements.historySearchInput.value,
     status: elements.historyStatusFilter.value
@@ -1819,6 +1838,16 @@ async function init() {
   await refreshGmailTabState();
   savedScanProgress = await getScanProgress();
   renderResumeState();
+  const compat = checkBrowserCompatibility({
+    hasTabs: Boolean(chrome.tabs?.query),
+    hasScripting: Boolean(chrome.scripting?.executeScript),
+    hasStorage: Boolean(chrome.storage?.local)
+  });
+  if (!compat.compatible) {
+    setStatus(`Missing browser APIs: ${compat.missing.join(", ")}.`, "error");
+  } else if (typeof navigator !== "undefined" && navigator.userAgent && !isSupportedChromiumBrowser(navigator.userAgent)) {
+    setStatus("This browser may not support all Chromium extension features.", "");
+  }
   showDueReminders();
   if (!settings.onboardingCompleted) {
     showOnboarding();
@@ -1878,6 +1907,19 @@ async function init() {
     });
     invalidateScan();
     renderFolders();
+  });
+  elements.resetFiltersBtn.addEventListener("click", async () => {
+    settings = await saveSettings({ filters: { ...DEFAULT_SEARCH_FILTERS } });
+    syncFormFromSettings();
+    invalidateScan();
+    setStatus("Search filters reset to defaults.", "success");
+  });
+  elements.selectAllCategories.addEventListener("click", async () => {
+    const catIds = FOLDERS.filter((folder) => !folder.permanentOnly).map((folder) => folder.id);
+    settings = await saveSettings({ folders: [...new Set([...settings.folders, ...catIds])] });
+    invalidateScan();
+    renderFolders();
+    setStatus("Added all Gmail categories to scan targets.", "success");
   });
   elements.clearAllTargets.addEventListener("click", async () => {
     settings = await saveSettings({ folders: [], customLabels: [] });
@@ -2152,6 +2194,28 @@ async function init() {
     updateActionButtonLabel();
   });
 
+  elements.openPermissionsBtn.addEventListener("click", () => {
+    const url = chrome.runtime?.getURL?.("permissions.html");
+    if (url && chrome.tabs?.create) {
+      void chrome.tabs.create({ url });
+    }
+  });
+  elements.checkLayoutBtn.addEventListener("click", async () => {
+    await refreshGmailTabState();
+    if (!activeGmailTab) {
+      setStatus("Open a Gmail tab first to check layout compatibility.", "error");
+      return;
+    }
+    try {
+      const res = await sendToGmailTab(activeGmailTab.id, { type: "CHECK_LAYOUT" });
+      elements.diagnosticsOutput.textContent = JSON.stringify(res.layout || {}, null, 2);
+      elements.diagnosticsOutput.hidden = false;
+      const ready = Boolean(res.layout?.hasMain && res.layout?.hasToolbar);
+      setStatus(ready ? "Gmail layout looks compatible." : "Some Gmail controls were not detected.", ready ? "success" : "error");
+    } catch (error) {
+      setStatus(error.message, "error");
+    }
+  });
   elements.checkVersionBtn.addEventListener("click", () => {
     const current = chrome.runtime?.getManifest?.().version || "2.3.0";
     const target = elements.manualVersionInput.value.trim();
@@ -2234,10 +2298,22 @@ async function init() {
     }
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !elements.confirmCard.hidden) {
-      event.preventDefault();
-      elements.cancelConfirm.click();
-      return;
+    if (event.key === "Escape") {
+      if (!elements.confirmCard.hidden) {
+        event.preventDefault();
+        elements.cancelConfirm.click();
+        return;
+      }
+      if (!elements.clearHistoryConfirm.hidden) {
+        event.preventDefault();
+        elements.cancelClearHistory.click();
+        return;
+      }
+      if (!elements.onboardingCard.hidden) {
+        event.preventDefault();
+        elements.onboardingSkip.click();
+        return;
+      }
     }
     if (!event.altKey || event.ctrlKey || event.metaKey) {
       return;
