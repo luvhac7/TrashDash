@@ -30,14 +30,17 @@
     }
     const text = rawText.replace(/\s+/g, " ").trim();
 
-    const ofNumber = text.match(/\bof\s+(?:about\s+)?([\d,]+)\b/i);
+    const ofNumber = text.match(/\bof\s+(?:(about|over)\s+)?([\d,]+)(\+)?/i);
     if (ofNumber) {
-      const count = Number.parseInt(ofNumber[1].replace(/,/g, ""), 10);
+      const count = Number.parseInt(ofNumber[2].replace(/,/g, ""), 10);
+      const hasPlus = Boolean(ofNumber[3]);
+      const qualifier = (ofNumber[1] || "").toLowerCase();
+      const approximate = qualifier === "about" || qualifier === "over" || hasPlus;
       if (Number.isFinite(count) && count >= 0) {
         return {
           count,
-          approximate: /\babout\b/i.test(text),
-          display: count.toLocaleString()
+          approximate,
+          display: hasPlus || qualifier === "over" ? `${count.toLocaleString()}+` : count.toLocaleString()
         };
       }
     }
@@ -76,8 +79,8 @@
    * Read ONLY the pagination count label or element length.
    * Never reads message subjects, senders, snippets, bodies, or attachments.
    */
-  function readCurrentCount() {
-    const main = getActiveMain();
+  function readCurrentCount(cachedMain = null) {
+    const main = cachedMain || getActiveMain();
 
     // 1. Check empty-search placeholder (e.g. "No messages matched your search.")
     const emptyCells = [...main.querySelectorAll("td.TC")].filter(isVisible);
@@ -139,9 +142,16 @@
     let lastSig = "";
     let stableTicks = 0;
 
+    let cachedMain = null;
+    let lastMainLookup = 0;
     while (Date.now() < deadline) {
+      const now = Date.now();
+      if (!cachedMain || !cachedMain.isConnected || now - lastMainLookup > 1200) {
+        cachedMain = getActiveMain();
+        lastMainLookup = now;
+      }
       const loading = isLoading();
-      const result = readCurrentCount();
+      const result = readCurrentCount(cachedMain);
       const hashOk = decodeURIComponent(window.location.hash) === `#search/${query}` ||
         window.location.hash === targetHash;
 
@@ -204,9 +214,9 @@
     }
 
     const patterns = {
-      trash: (label) => /^delete$/i.test(label) || /\bmove to trash\b/i.test(label),
-      archive: (label) => /^archive$/i.test(label),
-      "mark-read": (label) => /^mark as read$/i.test(label)
+      trash: (label) => /^(delete|eliminar|supprimer|löschen|bin)$/i.test(label) || /\bmove to trash\b/i.test(label),
+      archive: (label) => /^(archive|archivar|archiver|archivieren)$/i.test(label),
+      "mark-read": (label) => /^(mark as read|marcar como leído|marquer comme lu|als gelesen markieren)$/i.test(label)
     };
     const matches = patterns[action];
     return matches
@@ -378,7 +388,11 @@
           throw error;
         }
 
-        const result = await waitForActionResult(current);
+        let result = await waitForActionResult(current);
+        if (!result.confirmed && !readActionToast()) {
+          await SLEEP(600);
+          result = await waitForActionResult(current);
+        }
         passes += 1;
         if (!result.confirmed) {
           clearSelectedRows(batch.selectedCheckboxes);
@@ -421,6 +435,21 @@
       return false;
     }
 
+    if (message.type === "CHECK_LAYOUT") {
+      const main = getActiveMain();
+      const toolbars = getVisibleToolbar(main);
+      const selectAll = findSelectAllCheckbox(main);
+      sendResponse({
+        ok: true,
+        layout: {
+          hasMain: main !== document,
+          hasToolbar: toolbars.length > 0,
+          hasSelectAll: Boolean(selectAll)
+        }
+      });
+      return false;
+    }
+
     if (message.type === "SCAN_QUERY") {
       navigateToSearch(message.query)
         .then((result) => sendResponse({ ok: true, result }))
@@ -436,6 +465,26 @@
         message.maxItems
       )
         .then((result) => sendResponse({ ok: result.ok, result, error: result.error }))
+        .catch((error) => sendResponse({ ok: false, error: error.message }));
+      return true;
+    }
+
+    if (message.type === "UNDO_LAST_ACTION") {
+      const undoButtons = [...document.querySelectorAll('span#link_undo, [role="alert"] button, div.bAq span[role="link"]')]
+        .filter(isVisible)
+        .filter((el) => /\bundo\b/i.test((el.textContent || el.getAttribute("aria-label") || "").trim()));
+      if (undoButtons.length === 0) {
+        sendResponse({ ok: false, error: "Gmail's Undo toast is no longer visible. Check Trash directly to restore." });
+        return false;
+      }
+      clickElement(undoButtons[0]);
+      sendResponse({ ok: true });
+      return false;
+    }
+
+    if (message.type === "OPEN_TRASH_FOR_RESTORE") {
+      navigateToSearch(message.query || "in:trash")
+        .then((result) => sendResponse({ ok: true, result }))
         .catch((error) => sendResponse({ ok: false, error: error.message }));
       return true;
     }
