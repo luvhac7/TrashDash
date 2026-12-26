@@ -922,3 +922,7 @@ export function clampSafetyLimit(value) {
   }
   return Math.min(num, 10000);
 }
+
+export function buildRestoreFromTrashQuery(daysOld = 30) {
+  return `in:trash older_than:${clampDays(daysOld)}d`;
+}
