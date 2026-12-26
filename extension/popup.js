@@ -59,7 +59,8 @@ import {
   buildSanitizedSupportReport,
   evaluateManualUpdateCheck,
   checkBrowserCompatibility,
-  isSupportedChromiumBrowser
+  isSupportedChromiumBrowser,
+  getProfilesForAccount
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -756,10 +757,12 @@ function renderProfiles() {
   placeholder.value = "";
   placeholder.textContent = "Choose a profile";
   elements.profileSelect.append(placeholder);
+  const activeIndex = getGmailAccountIndex(activeGmailTab?.url || "") ?? settings.gmailAccount;
+  const matching = new Set(getProfilesForAccount(settings.profiles, activeIndex));
   for (const [index, profile] of settings.profiles.entries()) {
     const option = document.createElement("option");
     option.value = String(index);
-    option.textContent = profile.name;
+    option.textContent = matching.has(profile) ? profile.name : `${profile.name} (other account)`;
     elements.profileSelect.append(option);
   }
   if ([...elements.profileSelect.options].some((option) => option.value === selected)) {
