@@ -179,6 +179,9 @@ const elements = {
   historyList: document.querySelector("#history-list"),
   exportHistory: document.querySelector("#export-history"),
   exportHistoryCsv: document.querySelector("#export-history-csv"),
+  clearHistoryConfirm: document.querySelector("#clear-history-confirm"),
+  cancelClearHistory: document.querySelector("#cancel-clear-history"),
+  confirmClearHistory: document.querySelector("#confirm-clear-history"),
   clearHistory: document.querySelector("#clear-history")
 };
 
@@ -2197,9 +2200,18 @@ async function init() {
     URL.revokeObjectURL(url);
   });
 
-  elements.clearHistory.addEventListener("click", async () => {
+  elements.clearHistory.addEventListener("click", () => {
+    elements.clearHistoryConfirm.hidden = false;
+    elements.cancelClearHistory.focus();
+  });
+  elements.cancelClearHistory.addEventListener("click", () => {
+    elements.clearHistoryConfirm.hidden = true;
+  });
+  elements.confirmClearHistory.addEventListener("click", async () => {
     await clearHistory();
+    elements.clearHistoryConfirm.hidden = true;
     await renderHistory();
+    setStatus("Local activity history cleared.", "success");
   });
 }
 
