@@ -371,6 +371,12 @@ async function runTests() {
     );
   });
 
+  await test("sortScanItems sorts folders by matching count when enabled", async () => {
+    const items = [{ label: "A", count: 5 }, { label: "B", count: 40 }, { label: "C", count: 12 }];
+    assertDeepEqual(sortScanItems(items, false).map((i) => i.label), ["A", "B", "C"], "folder order");
+    assertDeepEqual(sortScanItems(items, true).map((i) => i.label), ["B", "C", "A"], "count desc order");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

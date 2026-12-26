@@ -230,7 +230,13 @@
           <section id="results" class="card results-card" aria-live="polite" hidden>
             <div class="card-header">
               <h2>Scan preview</h2>
-              <span id="results-age-pill" class="pill"></span>
+              <div class="results-header-actions">
+                <select id="sort-results-select" aria-label="Sort scan results">
+                  <option value="folder">Folder order</option>
+                  <option value="count">Most matches</option>
+                </select>
+                <span id="results-age-pill" class="pill"></span>
+              </div>
             </div>
             <p id="result-action-summary" class="helper-text"></p>
             <div id="breakdown-list" class="breakdown-list"></div>
