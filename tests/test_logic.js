@@ -592,6 +592,14 @@ async function runTests() {
     assertDeepEqual(filterHistoryEntries(entries, { query: "timeout" }).map((e) => e.id), ["3"], "error text match");
   });
 
+  await test("formatHistoryCsv escapes commas and quotes safely", async () => {
+    const csv = formatHistoryCsv([
+      { timestamp: "2026-12-26T00:00:00Z", mode: "direct", status: "error", totalCount: 2, folders: ["Spam", "Trash"], error: 'bad, "quoted"' }
+    ]);
+    assert(csv.includes('timestamp,mode,status,totalCount,folders,error'), "header row");
+    assert(csv.includes('bad, ""quoted""'), "escaped quotes and commas");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

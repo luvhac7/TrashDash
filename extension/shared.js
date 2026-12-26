@@ -1080,3 +1080,20 @@ export function filterHistoryEntries(entries, { query = "", status = "all" } = {
     return haystack.includes(term);
   });
 }
+
+export function escapeCsvCell(value) {
+  const str = Array.isArray(value) ? value.join("; ") : String(value ?? "");
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function formatHistoryCsv(entries, fields = ["timestamp", "mode", "status", "totalCount", "folders", "error"]) {
+  const cols = Array.isArray(fields) && fields.length ? fields : ["timestamp", "mode", "status", "totalCount"];
+  const header = cols.map(escapeCsvCell).join(",");
+  const rows = (Array.isArray(entries) ? entries : []).map((entry) =>
+    cols.map((field) => escapeCsvCell(entry?.[field])).join(",")
+  );
+  return [header, ...rows].join("\n");
+}
