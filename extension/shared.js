@@ -1281,3 +1281,7 @@ export function validateMaxItems(value, min = 1, max = 10000) {
   }
   return num;
 }
+
+export function isGmailSearchHash(hash) {
+  return typeof hash === "string" && /^#search\/.+/.test(hash.trim());
+}
