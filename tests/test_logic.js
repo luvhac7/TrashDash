@@ -419,6 +419,17 @@ async function runTests() {
     assert(classifyTabError(new Error("Receiving end does not exist")).includes("Refresh Gmail"), "disconnect message");
   });
 
+  await test("deduplicateTargetQueries excludes earlier category and label matches", async () => {
+    const out = deduplicateTargetQueries([
+      { id: "promotions", query: "category:promotions older_than:30d" },
+      { id: "custom:Deals", query: 'label:"Deals" older_than:30d' },
+      { id: "custom:Old", query: 'label:"Old" older_than:30d' }
+    ]);
+    assertEqual(out[0].query, "category:promotions older_than:30d", "first unchanged");
+    assert(out[1].query.includes("-category:promotions"), "excludes earlier category");
+    assert(out[2].query.includes('-label:"Deals"'), "excludes earlier label");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

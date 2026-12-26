@@ -33,7 +33,8 @@ import {
   clearScanProgress,
   formatPartialFailureReport,
   GMAIL_MESSAGE_TIMEOUT_MS,
-  classifyTabError
+  classifyTabError,
+  deduplicateTargetQueries
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -99,6 +100,7 @@ const elements = {
   customAgeInput: document.querySelector("#custom-age-input"),
   nonTrashActionRow: document.querySelector("#non-trash-action-row"),
   nonTrashAction: document.querySelector("#non-trash-action"),
+  deduplicateTargetsToggle: document.querySelector("#deduplicate-targets-toggle"),
   dryRunToggle: document.querySelector("#dry-run-toggle"),
   scanButton: document.querySelector("#scan-button"),
   scanResumeRow: document.querySelector("#scan-resume-row"),
@@ -205,6 +207,7 @@ function setBusy(isBusy) {
   elements.openQueryFavorite.disabled = isBusy || !elements.queryFavoriteSelect.value;
   elements.removeQueryFavorite.disabled = isBusy || !elements.queryFavoriteSelect.value;
   elements.sortResults.disabled = isBusy;
+  elements.deduplicateTargetsToggle.disabled = isBusy;
   elements.dryRunToggle.disabled = isBusy;
   elements.permanentOptIn.disabled = isBusy;
   for (const control of document.querySelectorAll(".target-action, .target-age, .target-reminder")) {
@@ -798,6 +801,7 @@ function syncFormFromSettings() {
   elements.destinationLabel.value = settings.destinationLabel;
   elements.customQuery.value = settings.customSearchQuery;
   elements.nonTrashAction.value = settings.nonTrashAction;
+  elements.deduplicateTargetsToggle.checked = settings.deduplicateTargets;
   elements.dryRunToggle.checked = settings.dryRun;
   elements.excludeStarred.checked = settings.filters.excludeStarred;
   elements.excludeImportant.checked = settings.filters.excludeImportant;
@@ -1135,7 +1139,8 @@ function buildScanTargets(searchFilters) {
       permanent: action === "delete"
     };
   });
-  return [...enabledFolders, ...enabledCustomLabels];
+  const targets = [...enabledFolders, ...enabledCustomLabels];
+  return settings.deduplicateTargets ? deduplicateTargetQueries(targets) : targets;
 }
 
 function createScanItem(target, result) {
@@ -1864,6 +1869,11 @@ async function init() {
   });
 
   elements.permanentOptIn.addEventListener("change", () => setBusy(busy));
+
+  elements.deduplicateTargetsToggle.addEventListener("change", async () => {
+    settings = await saveSettings({ deduplicateTargets: elements.deduplicateTargetsToggle.checked });
+    invalidateScan();
+  });
 
   elements.dryRunToggle.addEventListener("change", async () => {
     settings = await saveSettings({ dryRun: elements.dryRunToggle.checked });
