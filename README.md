@@ -185,3 +185,11 @@ git push -u origin main
 
 Released under the [MIT License](LICENSE).  
 Copyright © 2026 **TrashDash**.
+
+## Additional Documentation
+- [Architecture](docs/ARCHITECTURE.md)
+- [Keyboard Shortcuts](docs/SHORTCUTS.md)
+- [Microsoft Edge Support](docs/EDGE_SUPPORT.md)
+- [Testing Guide](docs/TESTING.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Release Checklist](docs/RELEASE_CHECKLIST.md)
