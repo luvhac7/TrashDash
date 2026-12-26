@@ -1285,3 +1285,7 @@ export function validateMaxItems(value, min = 1, max = 10000) {
 export function isGmailSearchHash(hash) {
   return typeof hash === "string" && /^#search\/.+/.test(hash.trim());
 }
+
+export function normalizeToastText(raw) {
+  return String(raw ?? "").replace(/\s+/g, " ").trim();
+}

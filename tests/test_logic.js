@@ -742,6 +742,11 @@ async function runTests() {
     assert(!isGmailSearchHash("#search/"), "empty query rejected");
   });
 
+  await test("normalizeToastText collapses whitespace and trims", async () => {
+    assertEqual(normalizeToastText("  Conversation\n  moved\t to Trash  "), "Conversation moved to Trash", "normalized");
+    assertEqual(normalizeToastText(null), "", "null safe");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
