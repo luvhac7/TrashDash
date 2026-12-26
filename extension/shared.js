@@ -833,3 +833,17 @@ export function deduplicateTargetQueries(targets) {
     return { ...target, query };
   });
 }
+
+export function parseNestedLabel(label) {
+  const safe = validateCustomLabel(label);
+  const parts = safe.split("/").map((part) => part.trim()).filter(Boolean);
+  if (parts.length === 0) {
+    throw new Error("Enter a valid Gmail label name.");
+  }
+  return {
+    full: parts.join("/"),
+    parent: parts.length > 1 ? parts.slice(0, -1).join("/") : "",
+    leaf: parts[parts.length - 1],
+    depth: parts.length - 1
+  };
+}

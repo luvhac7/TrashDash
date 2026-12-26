@@ -34,7 +34,8 @@ import {
   formatPartialFailureReport,
   GMAIL_MESSAGE_TIMEOUT_MS,
   classifyTabError,
-  deduplicateTargetQueries
+  deduplicateTargetQueries,
+  parseNestedLabel
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -562,7 +563,9 @@ function renderCustomLabels() {
     const textWrap = document.createElement("div");
     const name = document.createElement("span");
     name.className = "folder-name";
-    name.textContent = labelName;
+    const parsedLabel = parseNestedLabel(labelName);
+    name.textContent = parsedLabel.depth > 0 ? `${parsedLabel.parent} › ${parsedLabel.leaf}` : parsedLabel.leaf;
+    name.title = parsedLabel.full;
     const description = document.createElement("span");
     description.className = "folder-desc";
     const actionId = getTargetAction(`custom:${labelName}`);

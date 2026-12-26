@@ -430,6 +430,19 @@ async function runTests() {
     assert(out[2].query.includes('-label:"Deals"'), "excludes earlier label");
   });
 
+  await test("parseNestedLabel handles top-level and hierarchical labels", async () => {
+    assertDeepEqual(
+      parseNestedLabel("Work/2026/Receipts"),
+      { full: "Work/2026/Receipts", parent: "Work/2026", leaf: "Receipts", depth: 2 },
+      "nested label"
+    );
+    assertDeepEqual(
+      parseNestedLabel("News"),
+      { full: "News", parent: "", leaf: "News", depth: 0 },
+      "flat label"
+    );
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
