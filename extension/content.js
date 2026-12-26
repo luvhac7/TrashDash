@@ -214,9 +214,9 @@
     }
 
     const patterns = {
-      trash: (label) => /^delete$/i.test(label) || /\bmove to trash\b/i.test(label),
-      archive: (label) => /^archive$/i.test(label),
-      "mark-read": (label) => /^mark as read$/i.test(label)
+      trash: (label) => /^(delete|eliminar|supprimer|löschen|bin)$/i.test(label) || /\bmove to trash\b/i.test(label),
+      archive: (label) => /^(archive|archivar|archiver|archivieren)$/i.test(label),
+      "mark-read": (label) => /^(mark as read|marcar como leído|marquer comme lu|als gelesen markieren)$/i.test(label)
     };
     const matches = patterns[action];
     return matches
