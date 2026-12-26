@@ -495,6 +495,12 @@ async function runTests() {
     );
   });
 
+  await test("clampSafetyLimit constrains threshold bounds", async () => {
+    assertEqual(clampSafetyLimit(250), 250, "valid");
+    assertEqual(clampSafetyLimit(5), 1000, "too small defaults");
+    assertEqual(clampSafetyLimit(50000), 10000, "capped at 10000");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 

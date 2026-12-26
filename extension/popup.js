@@ -40,7 +40,8 @@ import {
   LARGE_CLEANUP_THRESHOLD,
   requiresTypedConfirmation,
   isScanFresh,
-  applyPostScanGuard
+  applyPostScanGuard,
+  clampSafetyLimit
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -74,6 +75,7 @@ const elements = {
   customLabelList: document.querySelector("#custom-label-list"),
   clearAllTargets: document.querySelector("#clear-all-targets"),
   maxPerRun: document.querySelector("#max-per-run-input"),
+  safetyLimit: document.querySelector("#safety-limit-input"),
   agePresetName: document.querySelector("#age-preset-name-input"),
   saveAgePreset: document.querySelector("#save-age-preset"),
   destinationLabelRow: document.querySelector("#destination-label-row"),
@@ -202,6 +204,7 @@ function setBusy(isBusy) {
   elements.onboardingSkip.disabled = isBusy;
   updateAgeFilterAvailability();
   elements.maxPerRun.disabled = isBusy;
+  elements.safetyLimit.disabled = isBusy;
   elements.agePresetName.disabled = isBusy;
   elements.saveAgePreset.disabled = isBusy;
   elements.nonTrashAction.disabled = isBusy;
@@ -812,6 +815,7 @@ function syncFormFromSettings() {
     elements.customAgeInput.value = daysStr;
   }
   elements.maxPerRun.value = String(settings.maxPerRun);
+  elements.safetyLimit.value = String(settings.safetyLimit);
   elements.destinationLabel.value = settings.destinationLabel;
   elements.customQuery.value = settings.customSearchQuery;
   elements.nonTrashAction.value = settings.nonTrashAction;
@@ -1355,7 +1359,7 @@ function showConfirmDialog() {
     return `~${count.toLocaleString()} ${getActionSummaryVerb(action)}`;
   });
   const needsPermanentOptIn = activeItems.some((item) => item.action === "delete");
-  const needsTypedConfirm = requiresTypedConfirmation(lastScan.totalCount, LARGE_CLEANUP_THRESHOLD);
+  const needsTypedConfirm = requiresTypedConfirmation(lastScan.totalCount, Math.min(settings.safetyLimit, LARGE_CLEANUP_THRESHOLD));
   elements.typedConfirmInput.value = "";
   elements.typedConfirmRow.hidden = !needsTypedConfirm;
   elements.permanentOptIn.checked = false;
@@ -1843,6 +1847,13 @@ async function init() {
     });
     invalidateScan();
     renderFolders();
+  });
+
+  elements.safetyLimit.addEventListener("change", async () => {
+    const limit = clampSafetyLimit(elements.safetyLimit.value);
+    elements.safetyLimit.value = String(limit);
+    settings = await saveSettings({ safetyLimit: limit });
+    setStatus(`Safety confirmation threshold set to ${limit.toLocaleString()}.`, "success");
   });
 
   elements.maxPerRun.addEventListener("change", async () => {
