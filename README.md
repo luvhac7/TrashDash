@@ -1,7 +1,7 @@
 # TrashDash
 
 ![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white)
-![Version](https://img.shields.io/badge/version-2.2.0-1a73e8)
+![Version](https://img.shields.io/badge/version-2.3.0-1a73e8)
 ![Privacy](https://img.shields.io/badge/privacy-zero%20content%20reads-137333)
 ![License](https://img.shields.io/badge/license-MIT-informational)
 
@@ -31,6 +31,11 @@ A clean, privacy-first **Chrome Extension (Manifest V3)** to preview, simulate, 
 - **Guided filters:** Validated criteria are saved locally and used to build Gmail searches for the preview.
 - **Permanent deletion opt-in:** Permanent deletion requires an explicit per-run checkbox in addition to the review and confirmation flow.
 - **Explicit confirmation:** The confirmation card summarizes selected actions and run limit before Trash, archive, read, label, or delete operations.
+- **Saved profiles and search favorites:** Save reusable cleanup settings and named Gmail query shortcuts locally.
+- **Account selection:** Choose among open Gmail accounts; the confirmation identifies the selected account.
+- **Shortcuts and onboarding:** A first-run walkthrough documents `Alt+S` scan, `Alt+G` open Gmail, `Alt+H` history, and `Escape` cancel.
+- **Local schedule reminders:** Set weekly, monthly, or quarterly reminders per target; reminders appear when the extension is next opened.
+- **Open, copy, and clear controls:** Open scan searches in new Gmail tabs, copy generated queries, or clear all selected targets.
 - **Dry-run simulation:** Test scans and log simulated runs without touching a single email.
 - **One-click Gmail shortcuts:** Jump straight to any folder's `older_than` search in Gmail with **Open**.
 - **Local activity history:** Stores the last 50 cleanup runs in `chrome.storage.local` with one-click JSON export.
@@ -41,7 +46,7 @@ A clean, privacy-first **Chrome Extension (Manifest V3)** to preview, simulate, 
 
 ## Architecture
 
-### 1. Current Production Mode (`v2.2.0` — 100% Local, Zero Backend)
+### 1. Current Production Mode (`v2.3.0` — 100% Local, Zero Backend)
 
 ```mermaid
 flowchart LR
@@ -72,7 +77,7 @@ When scaling **TrashDash** into a public multi-user SaaS product (supporting sch
 | **7** | **Workflow → Gmail API** | Executes paginated `messages.list` and chunked `batchDelete` / `batchModify` (1,000 IDs/batch). |
 | **8** | **AppSync → Amazon DynamoDB** | Persists user preferences, cleanup schedules, and immutable audit logs. |
 
-> **Note:** The AWS diagram above is the **scalable cloud reference architecture** for future multi-user releases. The `v2.2.0` extension in `extension/` runs 100% locally with **no AWS resources deployed or required**.
+> **Note:** The AWS diagram above is the **scalable cloud reference architecture** for future multi-user releases. The `v2.3.0` extension in `extension/` runs 100% locally with **no AWS resources deployed or required**.
 
 ---
 
@@ -128,6 +133,7 @@ TrashDash/
 | `activeTab` | Connect to your active Gmail tab when the popup is opened. |
 | `scripting` | Inject `content.js` on demand (no persistent background script). |
 | `storage` | Persist folder/age settings and local cleanup history. |
+| `clipboardWrite` | Copy a generated Gmail search query after the user selects **Copy**. |
 | `https://mail.google.com/*` | Locate and operate inside your open Gmail tab only. |
 
 Read the full policy in [PRIVACY.md](PRIVACY.md).
@@ -148,7 +154,7 @@ Build a release zip for Chrome Web Store or GitHub Releases:
 ./scripts/package_extension.sh
 ```
 
-Output: `dist/trashdash-v2.2.0.zip`
+Output: `dist/trashdash-v2.3.0.zip`
 
 ---
 
@@ -158,7 +164,7 @@ Output: `dist/trashdash-v2.2.0.zip`
 git init
 git branch -M main
 git add .
-git commit -m "Release TrashDash v2.2.0"
+git commit -m "Release TrashDash v2.3.0"
 git remote add origin https://github.com/luvhac7/TrashDash.git
 git push -u origin main
 ```

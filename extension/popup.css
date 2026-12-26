@@ -73,6 +73,14 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
+.header-actions,
+.folder-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -341,6 +349,13 @@ h2 {
   text-align: center;
 }
 
+.target-reminder {
+  width: 54px;
+  min-width: 0;
+  padding: 0 3px;
+  font-size: 10px;
+}
+
 /* Form rows */
 .field-row {
   display: flex;
@@ -412,6 +427,23 @@ input[type="date"] {
 
 .custom-label-controls .link-btn {
   flex-shrink: 0;
+}
+
+.query-favorite-controls {
+  margin-top: 6px;
+}
+
+.query-favorite-controls select {
+  flex: 1;
+  min-width: 0;
+}
+
+.onboarding-card {
+  border-color: var(--primary);
+}
+
+.onboarding-card p {
+  margin: 6px 0;
 }
 
 .age-preset-row {
@@ -626,7 +658,8 @@ button:disabled {
 .breakdown-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .open-link-btn {
