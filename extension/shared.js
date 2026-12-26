@@ -126,6 +126,7 @@ export const DEFAULT_SETTINGS = {
   highContrast: false,
   locale: "en",
   theme: "system",
+  compactLayout: false,
   filters: { ...DEFAULT_SEARCH_FILTERS },
   nonTrashAction: "trash",
   dryRun: false
@@ -678,6 +679,7 @@ export async function getSettings() {
   merged.highContrast = Boolean(merged.highContrast);
   merged.locale = normalizeLocale(merged.locale);
   merged.theme = ["system", "light", "dark"].includes(merged.theme) ? merged.theme : "system";
+  merged.compactLayout = Boolean(merged.compactLayout);
   merged.dryRun = Boolean(merged.dryRun);
   return merged;
 }
@@ -730,6 +732,7 @@ export async function saveSettings(partial) {
   next.highContrast = Boolean(next.highContrast);
   next.locale = normalizeLocale(next.locale);
   next.theme = ["system", "light", "dark"].includes(next.theme) ? next.theme : "system";
+  next.compactLayout = Boolean(next.compactLayout);
   next.dryRun = Boolean(next.dryRun);
   await chrome.storage.local.set({ settings: next });
   return next;

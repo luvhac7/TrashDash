@@ -154,6 +154,7 @@ const elements = {
   completionReportText: document.querySelector("#completion-report-text"),
   srAnnouncer: document.querySelector("#sr-announcer"),
   highContrastToggle: document.querySelector("#high-contrast-toggle"),
+  compactLayoutToggle: document.querySelector("#compact-layout-toggle"),
   themeSelect: document.querySelector("#theme-select"),
   localeSelect: document.querySelector("#locale-select"),
   status: document.querySelector("#status"),
@@ -859,6 +860,8 @@ function syncFormFromSettings() {
   elements.readOnlyToggle.checked = settings.readOnlyMode;
   elements.highContrastToggle.checked = settings.highContrast;
   document.body.classList.toggle("high-contrast", settings.highContrast);
+  elements.compactLayoutToggle.checked = settings.compactLayout;
+  document.body.classList.toggle("compact", settings.compactLayout);
   elements.themeSelect.value = settings.theme;
   document.documentElement.dataset.theme = settings.theme;
   elements.localeSelect.value = settings.locale;
@@ -1974,6 +1977,11 @@ async function init() {
   elements.localeSelect.addEventListener("change", async () => {
     settings = await saveSettings({ locale: elements.localeSelect.value });
     applyLocale();
+  });
+
+  elements.compactLayoutToggle.addEventListener("change", async () => {
+    settings = await saveSettings({ compactLayout: elements.compactLayoutToggle.checked });
+    document.body.classList.toggle("compact", settings.compactLayout);
   });
 
   elements.highContrastToggle.addEventListener("change", async () => {
