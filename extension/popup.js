@@ -1039,8 +1039,15 @@ function renderScanResults(scan) {
     const meta = document.createElement("div");
     meta.className = "breakdown-meta";
 
+    const includeCheck = document.createElement("input");
+    includeCheck.type = "checkbox";
+    includeCheck.checked = item.selected !== false;
+    includeCheck.setAttribute("aria-label", `Include ${item.label} in cleanup`);
+    includeCheck.addEventListener("change", () => {
+      item.selected = includeCheck.checked;
+    });
     const label = document.createElement("span");
-    label.textContent = `${item.label} · ${item.actionLabel} · ${item.ageSummary}`;
+    label.append(includeCheck, ` ${item.label} · ${item.actionLabel} · ${item.ageSummary}`);
 
     const right = document.createElement("div");
     right.className = "breakdown-right";
@@ -1452,7 +1459,7 @@ function showConfirmDialog() {
     return;
   }
 
-  const activeItems = lastScan.items.filter((item) => item.count > 0);
+  const activeItems = lastScan.items.filter((item) => item.count > 0 && item.selected !== false);
   const countsByAction = new Map();
   for (const item of activeItems) {
     countsByAction.set(item.action, (countsByAction.get(item.action) || 0) + item.count);
@@ -1497,7 +1504,7 @@ async function executeCleanup() {
   }
 
   const currentScan = lastScan;
-  const targets = currentScan.items.filter((item) => item.count > 0);
+  const targets = currentScan.items.filter((item) => item.count > 0 && item.selected !== false);
 
   if (settings.dryRun) {
     await appendHistory({
