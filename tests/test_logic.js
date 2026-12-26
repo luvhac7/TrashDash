@@ -689,6 +689,18 @@ async function runTests() {
     assertEqual(countActiveFilters({ excludeStarred: true, sender: "a@b.com", readState: "unread" }), 3, "three active");
   });
 
+  await test("validateSearchFilters accepts valid leap day and rejects non-leap day", async () => {
+    const ok = validateSearchFilters({ afterDate: "2024-02-29", beforeDate: "2024-03-01" });
+    assertEqual(ok.afterDate, "2024-02-29", "leap day valid");
+    let threw = false;
+    try {
+      validateSearchFilters({ afterDate: "2025-02-29" });
+    } catch {
+      threw = true;
+    }
+    assert(threw, "2025-02-29 rejected");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
