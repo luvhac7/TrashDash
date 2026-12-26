@@ -1214,3 +1214,7 @@ export function evaluateManualUpdateCheck(currentVersion, latestVersion) {
   if (cmp === 0) return { updateAvailable: false, message: `Up to date (${currentVersion}).` };
   return { updateAvailable: false, message: `Installed version (${currentVersion}) is newer than ${latestVersion}.` };
 }
+
+export function escapeGmailQueryLiteral(value) {
+  return String(value ?? "").replace(/[\\"]/g, "\\$&").replace(/[\u0000-\u001f\u007f]/g, " ").trim();
+}
