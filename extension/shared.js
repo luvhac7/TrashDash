@@ -1297,3 +1297,18 @@ export function buildActionAuditSummary(actionTotals = {}) {
     .map(([action, count]) => `${action}:${Number(count)}`);
   return parts.length ? parts.join(" | ") : "none";
 }
+
+export function getHistoryStats(entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  let dryRuns = 0;
+  let errors = 0;
+  let scanOnly = 0;
+  let totalConversations = 0;
+  for (const entry of list) {
+    if (entry?.mode === "dry-run") dryRuns += 1;
+    else if (entry?.mode === "scan") scanOnly += 1;
+    else if (entry?.status === "error") errors += 1;
+    else totalConversations += Number(entry?.totalCount) || 0;
+  }
+  return { totalRuns: list.length, dryRuns, scanOnly, errors, totalConversations };
+}

@@ -752,6 +752,16 @@ async function runTests() {
     assertEqual(buildActionAuditSummary({}), "none", "empty");
   });
 
+  await test("getHistoryStats summarizes run counts accurately", async () => {
+    const stats = getHistoryStats([
+      { mode: "direct", status: "success", totalCount: 15 },
+      { mode: "dry-run", status: "success", totalCount: 99 },
+      { mode: "scan", status: "success", totalCount: 5 },
+      { mode: "direct", status: "error", totalCount: 2 }
+    ]);
+    assertDeepEqual(stats, { totalRuns: 4, dryRuns: 1, scanOnly: 1, errors: 1, totalConversations: 15 }, "accurate totals");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
