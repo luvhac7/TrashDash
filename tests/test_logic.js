@@ -475,6 +475,13 @@ async function runTests() {
     assert(requiresTypedConfirmation(500), "above threshold");
   });
 
+  await test("isScanFresh rejects stale or invalid timestamps", async () => {
+    const now = Date.parse("2026-12-26T10:00:00.000Z");
+    assert(isScanFresh("2026-12-26T09:56:00.000Z", now), "4 min old is fresh");
+    assert(!isScanFresh("2026-12-26T09:50:00.000Z", now), "10 min old is stale");
+    assert(!isScanFresh("", now), "empty is stale");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
