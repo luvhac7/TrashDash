@@ -726,6 +726,65 @@ async function runTests() {
     assertEqual(formatReminderSummary(30, "2026-12-20T00:00:00.000Z", now), "Every 30d · 24d left", "days remaining");
   });
 
+  await test("validateMaxItems enforces integer range bounds", async () => {
+    assertEqual(validateMaxItems(250), 250, "valid");
+    let threw = false;
+    try { validateMaxItems(0); } catch { threw = true; }
+    assert(threw, "zero rejected");
+    threw = false;
+    try { validateMaxItems(2.5); } catch { threw = true; }
+    assert(threw, "float rejected");
+  });
+
+  await test("isGmailSearchHash validates Gmail search hash fragments", async () => {
+    assert(isGmailSearchHash("#search/in%3Aspam"), "encoded search");
+    assert(!isGmailSearchHash("#inbox"), "inbox is not search");
+    assert(!isGmailSearchHash("#search/"), "empty query rejected");
+  });
+
+  await test("normalizeToastText collapses whitespace and trims", async () => {
+    assertEqual(normalizeToastText("  Conversation\n  moved\t to Trash  "), "Conversation moved to Trash", "normalized");
+    assertEqual(normalizeToastText(null), "", "null safe");
+  });
+
+  await test("buildActionAuditSummary produces deterministic summary", async () => {
+    assertEqual(buildActionAuditSummary({ trash: 8, archive: 2, delete: 0 }), "archive:2 | trash:8", "sorted non-zero");
+    assertEqual(buildActionAuditSummary({}), "none", "empty");
+  });
+
+  await test("getHistoryStats summarizes run counts accurately", async () => {
+    const stats = getHistoryStats([
+      { mode: "direct", status: "success", totalCount: 15 },
+      { mode: "dry-run", status: "success", totalCount: 99 },
+      { mode: "scan", status: "success", totalCount: 5 },
+      { mode: "direct", status: "error", totalCount: 2 }
+    ]);
+    assertDeepEqual(stats, { totalRuns: 4, dryRuns: 1, scanOnly: 1, errors: 1, totalConversations: 15 }, "accurate totals");
+  });
+
+  await test("deduplicateHistoryEntries removes duplicate IDs while preserving order", async () => {
+    const out = deduplicateHistoryEntries([{ id: "a" }, { id: "b" }, { id: "a" }, { timestamp: "no-id" }]);
+    assertEqual(out.length, 3, "deduped");
+    assertEqual(out[0].id, "a", "order kept");
+  });
+
+  await test("formatDurationMs formats milliseconds and seconds cleanly", async () => {
+    assertEqual(formatDurationMs(420), "420 ms", "sub-second");
+    assertEqual(formatDurationMs(2350), "2.4s", "seconds");
+    assertEqual(formatDurationMs(-5), "0 ms", "negative clamped");
+  });
+
+  await test("supportsClipboardApi detects clipboard writeText availability", async () => {
+    assert(supportsClipboardApi({ clipboard: { writeText() {} } }), "supported");
+    assert(!supportsClipboardApi({}), "missing clipboard");
+    assert(!supportsClipboardApi(null), "null safe");
+  });
+
+  await test("parseVersionTag parses semver tags and rejects invalid strings", async () => {
+    assertDeepEqual(parseVersionTag("v2.3.1-beta.1"), { major: 2, minor: 3, patch: 1, prerelease: "beta.1" }, "prerelease");
+    assertEqual(parseVersionTag("not-a-version"), null, "invalid returns null");
+  });
+
   printLog(`All ${passed} unit tests passed.`);
 }
 
