@@ -101,6 +101,7 @@ export const DEFAULT_SETTINGS = {
   customSearchQuery: "",
   gmailAccount: "auto",
   onboardingCompleted: false,
+  sortResultsByCount: false,
   filters: { ...DEFAULT_SEARCH_FILTERS },
   nonTrashAction: "trash",
   dryRun: false
@@ -630,6 +631,7 @@ export async function getSettings() {
   merged.customSearchQuery = normalizeCustomSearchQuery(merged.customSearchQuery);
   merged.gmailAccount = normalizeGmailAccount(merged.gmailAccount);
   merged.onboardingCompleted = Boolean(merged.onboardingCompleted);
+  merged.sortResultsByCount = Boolean(merged.sortResultsByCount);
   merged.dryRun = Boolean(merged.dryRun);
   return merged;
 }
@@ -675,6 +677,7 @@ export async function saveSettings(partial) {
   next.customSearchQuery = normalizeCustomSearchQuery(next.customSearchQuery);
   next.gmailAccount = normalizeGmailAccount(next.gmailAccount);
   next.onboardingCompleted = Boolean(next.onboardingCompleted);
+  next.sortResultsByCount = Boolean(next.sortResultsByCount);
   next.dryRun = Boolean(next.dryRun);
   await chrome.storage.local.set({ settings: next });
   return next;
@@ -746,4 +749,12 @@ export function summarizeScanBreakdown(items) {
     count: info.count,
     approximate: info.approximate
   }));
+}
+
+export function sortScanItems(items, byCount = false) {
+  const list = Array.isArray(items) ? [...items] : [];
+  if (!byCount) {
+    return list;
+  }
+  return list.sort((left, right) => (Number(right.count) || 0) - (Number(left.count) || 0));
 }

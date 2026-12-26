@@ -26,7 +26,8 @@ import {
   validateSearchFilters,
   explainResultPrecision,
   buildCountComparison,
-  summarizeScanBreakdown
+  summarizeScanBreakdown,
+  sortScanItems
 } from "./shared.js";
 
 const PRESET_DAYS = new Set(["7", "14", "30", "60", "90", "180", "365"]);
@@ -99,6 +100,7 @@ const elements = {
   progressText: document.querySelector("#progress-text"),
   results: document.querySelector("#results"),
   resultsAgePill: document.querySelector("#results-age-pill"),
+  sortResults: document.querySelector("#sort-results-select"),
   resultActionSummary: document.querySelector("#result-action-summary"),
   breakdownList: document.querySelector("#breakdown-list"),
   approxExplanation: document.querySelector("#approx-explanation"),
@@ -187,6 +189,7 @@ function setBusy(isBusy) {
   elements.queryFavoriteSelect.disabled = isBusy;
   elements.openQueryFavorite.disabled = isBusy || !elements.queryFavoriteSelect.value;
   elements.removeQueryFavorite.disabled = isBusy || !elements.queryFavoriteSelect.value;
+  elements.sortResults.disabled = isBusy;
   elements.dryRunToggle.disabled = isBusy;
   elements.permanentOptIn.disabled = isBusy;
   for (const control of document.querySelectorAll(".target-action, .target-age, .target-reminder")) {
@@ -780,6 +783,7 @@ function syncFormFromSettings() {
   elements.readState.value = settings.filters.readState;
   elements.automatedOnly.checked = settings.filters.automatedOnly;
   elements.excludeCalendarInvites.checked = settings.filters.excludeCalendarInvites;
+  elements.sortResults.value = settings.sortResultsByCount ? "count" : "folder";
   updateAgeFilterAvailability();
   updateActionButtonLabel();
 }
@@ -866,8 +870,9 @@ function renderScanResults(scan) {
     ? `Combined preview by action: ${actionBreakdown.map((entry) => `${entry.approximate ? "~" : ""}${entry.count.toLocaleString()} ${getActionSummaryVerb(entry.action)}`).join(" · ")}`
     : "No completed folder scans yet.";
 
-  const maxCount = Math.max(1, ...scan.items.map((item) => item.count));
-  for (const item of scan.items) {
+  const items = sortScanItems(scan.items, settings.sortResultsByCount);
+  const maxCount = Math.max(1, ...items.map((item) => item.count));
+  for (const item of items) {
     const row = document.createElement("div");
     row.className = "breakdown-row";
 
@@ -1620,6 +1625,12 @@ async function init() {
   });
 
   elements.scanButton.addEventListener("click", () => void handleScan());
+  elements.sortResults.addEventListener("change", async () => {
+    settings = await saveSettings({ sortResultsByCount: elements.sortResults.value === "count" });
+    if (lastScan) {
+      renderScanResults(lastScan);
+    }
+  });
   elements.actionButton.addEventListener("click", showConfirmDialog);
   elements.cancelConfirm.addEventListener("click", () => {
     elements.confirmCard.hidden = true;
