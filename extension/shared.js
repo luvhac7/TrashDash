@@ -102,6 +102,7 @@ export const DEFAULT_SETTINGS = {
   gmailAccount: "auto",
   onboardingCompleted: false,
   sortResultsByCount: false,
+  deduplicateTargets: true,
   filters: { ...DEFAULT_SEARCH_FILTERS },
   nonTrashAction: "trash",
   dryRun: false
@@ -648,6 +649,7 @@ export async function getSettings() {
   merged.gmailAccount = normalizeGmailAccount(merged.gmailAccount);
   merged.onboardingCompleted = Boolean(merged.onboardingCompleted);
   merged.sortResultsByCount = Boolean(merged.sortResultsByCount);
+  merged.deduplicateTargets = merged.deduplicateTargets !== false;
   merged.dryRun = Boolean(merged.dryRun);
   return merged;
 }
@@ -694,6 +696,7 @@ export async function saveSettings(partial) {
   next.gmailAccount = normalizeGmailAccount(next.gmailAccount);
   next.onboardingCompleted = Boolean(next.onboardingCompleted);
   next.sortResultsByCount = Boolean(next.sortResultsByCount);
+  next.deduplicateTargets = next.deduplicateTargets !== false;
   next.dryRun = Boolean(next.dryRun);
   await chrome.storage.local.set({ settings: next });
   return next;
@@ -808,4 +811,25 @@ export function classifyTabError(error) {
     return "Lost connection to the Gmail tab. Refresh Gmail and run the scan again.";
   }
   return msg || "Unexpected Gmail tab error.";
+}
+
+export function deduplicateTargetQueries(targets) {
+  if (!Array.isArray(targets)) {
+    return [];
+  }
+  const seenExclusions = [];
+  return targets.map((target) => {
+    const query = seenExclusions.length
+      ? `${target.query} ${seenExclusions.join(" ")}`
+      : target.query;
+    if (typeof target.id === "string" && target.id.startsWith("custom:")) {
+      const label = target.id.slice("custom:".length);
+      if (label) {
+        seenExclusions.push(`-label:"${label}"`);
+      }
+    } else if (FOLDER_MAP[target.id] && !FOLDER_MAP[target.id].permanentOnly) {
+      seenExclusions.push(`-category:${target.id}`);
+    }
+    return { ...target, query };
+  });
 }
